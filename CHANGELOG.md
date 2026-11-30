@@ -3,6 +3,12 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.12 — 2026-11-30
+
+- Tab Data của bảng: ô WHERE để lọc dữ liệu ngay trên DB (PostgreSQL, Oracle), gõ điều kiện rồi Enter; chỉ gõ ORDER BY cũng được
+- Ô lọc có gợi ý cột, toán tử, AND / OR / ORDER BY (Ctrl+Space để mở) và tô màu tên cột, keyword, chuỗi, số
+- Cuộn tải tiếp, sửa ô và Export… đều theo điều kiện đang lọc
+
 ## 1.1.11 — 2026-11-27
 
 - Chạy nhiều câu lệnh: câu không trả dòng (CREATE, INSERT, UPDATE…) gộp vào một khung Messages thay vì mỗi câu một tab; mỗi dòng có dấu thành công / lỗi, số dòng ảnh hưởng, thời gian, thông báo lỗi

@@ -5,7 +5,7 @@ import { countQuery, dialectOf, editorLanguage, selectAllQuery } from '../sql/di
 import { splitStatements } from '../sql/statements';
 import { showToast } from '../toast';
 import { qualifiedName } from '../sql/identifiers';
-import type { Connection, DbObjectInfo, ObjectDetail, QueryResult, SchemaMetadata } from '../types';
+import type { Connection, DbObjectInfo, ObjectDetail, QueryResult, ResultColumn, SchemaMetadata } from '../types';
 import { envVar } from '../envColor';
 import { IconClose, IconComment, IconRedo, IconSave, IconUndo } from './icons';
 import { debugScript } from '../sql/routineSource';
@@ -14,6 +14,7 @@ import { columnDetailsFor, routinesFor } from '../sql/hover';
 import { attachAltClickCursor, attachObjectLinks } from '../sql/objectLinks';
 import { ResultGrid } from './ResultGrid';
 import { EditableResult } from './EditableResult';
+import { DataFilter } from './DataFilter';
 import { TABLE_LIKE } from './ObjectTree';
 import { KeysEditor } from './KeysEditor';
 import { RoutineDiagram } from './RoutineDiagram';
@@ -324,6 +325,13 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
   const strQualified = qualifiedName(strSchema, strName, objConnection.kind);
   const boolTableLike = TABLE_LIKE.has(strType);
   const strSelectAll = selectAllQuery(objConnection.kind, strSchema, strName);
+  // Data tab filter (SQL tables only): the condition typed in the filter line; ORDER BY alone is allowed.
+  const boolCanFilter = boolTableLike && (objConnection.kind === 'PostgreSql' || objConnection.kind === 'Oracle');
+  const [strFilter, setStrFilter] = useState('');
+  const [arrDataColumns, setArrDataColumns] = useState<ResultColumn[]>([]);
+  const filteredSql = (strCondition: string) =>
+    (!strCondition ? strSelectAll : `${strSelectAll} ${/^order\s+by\b/i.test(strCondition) ? '' : 'WHERE '}${strCondition}`);
+  const strDataSql = filteredSql(strFilter);
 
   useEffect(() => {
     let boolStale = false;
@@ -362,9 +370,9 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
 
   // Number on the Data tab: every row loaded = exact; else the last Count rows, the rows loaded so far, the catalog's estimate.
   const intEstimate = objMetadata?.tables.find(objTable => objTable.schema === strSchema && objTable.name === strName)?.rows;
-  const strDataCount = objData.status === 'done' && !objData.result.truncated ? objData.result.rows.length.toLocaleString()
+  const strDataCount = !strFilter && objData.status === 'done' && !objData.result.truncated ? objData.result.rows.length.toLocaleString()
     : intCounted != null && Number.isFinite(intCounted) ? intCounted.toLocaleString()
-    : objData.status === 'done' ? `${objData.result.rows.length.toLocaleString()}+`
+    : !strFilter && objData.status === 'done' ? `${objData.result.rows.length.toLocaleString()}+`
     : intEstimate != null ? intEstimate.toLocaleString() : null;
 
   // The Data tab reads on its own session, so a cut result stays open and scrolling reads on.
@@ -374,10 +382,11 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
     return () => { api.closeSession(strDataSession).catch(() => {}); };
   }, []);
 
-  const loadData = async () => {
+  const loadData = async (strSql = strDataSql) => {
     setObjData({ status: 'loading' });
     try {
-      const objResult = await api.query(crypto.randomUUID(), objConnection.id, strSelectAll, DATA_ROWS, refDataSession.current, true, true);
+      const objResult = await api.query(crypto.randomUUID(), objConnection.id, strSql, DATA_ROWS, refDataSession.current, true, true);
+      setArrDataColumns(objResult.columns);
       // Everything fitted: no reason to hold a connection (the next read opens it again).
       if (!objResult.cursor) api.closeSession(refDataSession.current).catch(() => {});
       setObjData({ status: 'done', result: objResult });
@@ -400,7 +409,7 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
     const strQueryId = crypto.randomUUID();
     setObjExport({ text: `Exporting to ${strPath}…`, error: false, queryId: strQueryId });
     try {
-      const objResult = await api.exportQuery(strQueryId, objConnection.id, strSelectAll, strPath);
+      const objResult = await api.exportQuery(strQueryId, objConnection.id, strDataSql, strPath);
       setObjExport({
         text: `Exported ${objResult.rows.toLocaleString()} rows in ${(objResult.elapsedMs / 1000).toFixed(1)} s to ${objResult.path}`
           + (objResult.truncated ? ' — an Excel sheet is full at 1,048,575 rows: the rest was left out, use CSV for everything' : ''),
@@ -555,7 +564,7 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
     // Leaving Data closes its open result: on PostgreSQL it holds a lock that would block an ALTER of this table.
     if (strTab !== DATA_TAB) api.closeSession(refDataSession.current).catch(() => {});
     setStrActive(strTab);
-    if (strTab === DATA_TAB && objData.status === 'idle') loadData();
+    if (strTab === DATA_TAB && objData.status === 'idle') void loadData();
   };
 
   // Drag the bar between the grid and the DDL.
@@ -723,12 +732,12 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
                 {strShown === DATA_TAB && objImportFile && objConnection.kind === 'MongoDb' && (
                   <CollectionImport key={`${objImportFile.name}-${objImportFile.lastModified}`} objConnection={objConnection}
                     strDatabase={strSchema} strCollection={strName} dicFieldTypes={dicFieldTypes} objInitialFile={objImportFile}
-                    onImported={loadData} onClose={() => setObjImportFile(null)} />
+                    onImported={() => { void loadData(); }} onClose={() => setObjImportFile(null)} />
                 )}
                 {strShown === DATA_TAB && objImportFile && objConnection.kind !== 'MongoDb' && (
                   <TableImport key={`${objImportFile.name}-${objImportFile.lastModified}`} objConnection={objConnection} strTable={strQualified}
                     arrColumns={arrImportColumns} arrKeyColumns={[...hsPrimary]} objInitialFile={objImportFile}
-                    onImported={loadData} onClose={() => setObjImportFile(null)} />
+                    onImported={() => { void loadData(); }} onClose={() => setObjImportFile(null)} />
                 )}
                 {strShown === DATA_TAB && !objImportFile && (
                   <div className="flex h-full flex-col">
@@ -745,9 +754,13 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
                         </>
                       )}
                       <button className="btn h-6 px-2" onClick={exportTable} disabled={objExport?.queryId != null}
-                        title="Save every row of the table as Excel or CSV; you choose the file">Export…</button>
-                      <button className="btn h-6 px-2" onClick={loadData} disabled={objData.status === 'loading'}>Reload data</button>
+                        title={strFilter ? 'Save every row that matches the filter as Excel or CSV; you choose the file' : 'Save every row of the table as Excel or CSV; you choose the file'}>Export…</button>
+                      <button className="btn h-6 px-2" onClick={() => { void loadData(); }} disabled={objData.status === 'loading'}>Reload data</button>
                     </div>
+                    {boolCanFilter && (
+                      <DataFilter strApplied={strFilter} arrColumns={arrDataColumns} strKind={objConnection.kind} boolBusy={objData.status === 'loading'}
+                        onApply={strNext => { setStrFilter(strNext); void loadData(filteredSql(strNext)); }} />
+                    )}
                     {objExport && (
                       <div className={`flex shrink-0 items-center gap-2 border-b border-line px-3 py-1.5 text-xs ${objExport.error ? 'text-danger' : 'text-muted'}`}>
                         <span className="min-w-0 flex-1 truncate" title={objExport.text} style={{ userSelect: 'text' }}>{objExport.text}</span>
@@ -772,7 +785,7 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
                       <div className="flex h-full flex-col">
                         <div className="min-h-0 flex-1">
                           {TABLE_LIKE.has(strType)
-                            ? <EditableResult objConnection={objConnection} strSql={strSelectAll} objResult={objData.result} strDataSessionId={refDataSession.current} boolRerunOnScroll intMaxRows={DATA_ROWS} strExportName={`${strSchema}.${strName}`} onOpenSql={strScript => onOpenSql(strScript, false)} />
+                            ? <EditableResult objConnection={objConnection} strSql={strDataSql} objResult={objData.result} strDataSessionId={refDataSession.current} boolRerunOnScroll intMaxRows={DATA_ROWS} strExportName={`${strSchema}.${strName}`} onOpenSql={strScript => onOpenSql(strScript, false)} />
                             : <ResultGrid objResult={objData.result} strExportName={`${strSchema}.${strName}`} />}
                         </div>
                         <div className="shrink-0 border-t border-line bg-bg px-3 py-0.5 text-xs text-muted">

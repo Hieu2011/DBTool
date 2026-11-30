@@ -16,6 +16,11 @@
   --env-green: #2E8B57;
   --env-amber: #C98A12;
   --env-red: #C8322F;
+  /* SQL colors outside Monaco (same as its theme in monaco.ts); --syn-name: column names */
+  --syn-keyword: #1F5FA8;
+  --syn-string: #8A4B08;
+  --syn-number: #0E7C66;
+  --syn-name: #7B3FB0;
   color-scheme: light;
 }
 
@@ -32,6 +37,10 @@
     --danger: #E5605A;
     --success: #4CB782;
     --hover: #222A35;
+    --syn-keyword: #7DB3F0;
+    --syn-string: #E3B072;
+    --syn-number: #6FD0B5;
+    --syn-name: #C9A0F0;
     color-scheme: dark;
   }
 }
