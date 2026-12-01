@@ -3,6 +3,15 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.13 — 2026-12-01
+
+- PostgreSQL: chạy store bằng `call` / `exec` được: `exec` hiểu như `call`, `call` vào function tự chạy thành SELECT, store trả refcursor ra thẳng dữ liệu (tab Auto-commit)
+- Tab Data của collection MongoDB: ô `find` để lọc document, nối được `.sort()` / `.limit()`, có gợi ý field, toán tử `$…` và tô màu
+- Danh sách gợi ý trong editor: thêm khung chi tiết bên cạnh (cột: kiểu, NULL, khoá chính, comment; bảng: danh sách cột), kiểu dữ liệu hiện ngay trên từng dòng gợi ý
+- Gõ đúng alias của bảng (vd `u`) hiện thẻ thông tin bảng ngay dưới chữ đó; gõ thêm dấu chấm mới ra danh sách cột
+- Thẻ thông tin bảng hiện đủ mọi cột (cuộn được) và có thêm dòng comment của bảng
+- Gõ tên cột trần thì cột xếp trên keyword trong danh sách gợi ý
+
 ## 1.1.12 — 2026-11-30
 
 - Tab Data của bảng: ô WHERE để lọc dữ liệu ngay trên DB (PostgreSQL, Oracle), gõ điều kiện rồi Enter; chỉ gõ ORDER BY cũng được

@@ -35,6 +35,41 @@ export const mongoCollection = (strDatabase: string, strName: string) =>
 export const selectAllQuery = (strKind: DbKind, strSchema: string, strName: string) =>
   (strKind === 'MongoDb' ? `${mongoCollection(strSchema, strName)}.find({})` : `SELECT * FROM ${qualifiedName(strSchema, strName, strKind)}`);
 
+/** Index of the bracket that closes the one opening strText (quotes skipped), or -1. */
+function closingBrace(strText: string) {
+  let intDepth = 0;
+  let strQuote = '';
+  for (let intAt = 0; intAt < strText.length; intAt++) {
+    const strChar = strText[intAt];
+    if (strQuote) {
+      if (strChar === '\\') intAt++;
+      else if (strChar === strQuote) strQuote = '';
+    } else if (strChar === '"' || strChar === "'") strQuote = strChar;
+    else if (strChar === '{' || strChar === '[' || strChar === '(') intDepth++;
+    else if ((strChar === '}' || strChar === ']' || strChar === ')') && --intDepth === 0) return intAt;
+  }
+  return -1;
+}
+
+/**
+ * selectAllQuery narrowed by what the user typed in the Data tab's filter line ('' = everything).
+ * SQL: a WHERE condition, or the text as it is when it starts with ORDER BY.
+ * MongoDB: a filter document (braces optional), optionally followed by .sort(...) / .limit(...); those alone work too.
+ */
+export function filteredQuery(strKind: DbKind, strSchema: string, strName: string, strCondition: string) {
+  const strAll = selectAllQuery(strKind, strSchema, strName);
+  const strText = strCondition.trim();
+  if (!strText) return strAll;
+  if (strKind !== 'MongoDb') return `${strAll} ${/^order\s+by\b/i.test(strText) ? '' : 'WHERE '}${strText}`;
+
+  const strFind = `${mongoCollection(strSchema, strName)}.find`;
+  if (strText.startsWith('.')) return `${strFind}({})${strText}`;
+  if (!strText.startsWith('{')) return `${strFind}({ ${strText} })`;
+  const intEnd = closingBrace(strText);
+  // Unbalanced: sent as typed, the server says what is wrong.
+  return intEnd < 0 ? `${strFind}(${strText})` : `${strFind}(${strText.slice(0, intEnd + 1)})${strText.slice(intEnd + 1).trim()}`;
+}
+
 /** One row, one value: how many rows / documents. */
 export const countQuery = (strKind: DbKind, strSchema: string, strName: string) =>
   (strKind === 'MongoDb'

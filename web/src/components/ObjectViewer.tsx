@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { monaco } from '../monaco';
 import { api, ApiError } from '../api';
-import { countQuery, dialectOf, editorLanguage, selectAllQuery } from '../sql/dialect';
+import { countQuery, dialectOf, editorLanguage, filteredQuery, selectAllQuery } from '../sql/dialect';
 import { splitStatements } from '../sql/statements';
 import { showToast } from '../toast';
 import { qualifiedName } from '../sql/identifiers';
@@ -325,12 +325,11 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
   const strQualified = qualifiedName(strSchema, strName, objConnection.kind);
   const boolTableLike = TABLE_LIKE.has(strType);
   const strSelectAll = selectAllQuery(objConnection.kind, strSchema, strName);
-  // Data tab filter (SQL tables only): the condition typed in the filter line; ORDER BY alone is allowed.
-  const boolCanFilter = boolTableLike && (objConnection.kind === 'PostgreSql' || objConnection.kind === 'Oracle');
+  // Data tab filter: what was typed in the filter line (SQL condition / MongoDB filter document).
+  const boolCanFilter = boolTableLike && objConnection.kind !== 'Redis';
   const [strFilter, setStrFilter] = useState('');
   const [arrDataColumns, setArrDataColumns] = useState<ResultColumn[]>([]);
-  const filteredSql = (strCondition: string) =>
-    (!strCondition ? strSelectAll : `${strSelectAll} ${/^order\s+by\b/i.test(strCondition) ? '' : 'WHERE '}${strCondition}`);
+  const filteredSql = (strCondition: string) => filteredQuery(objConnection.kind, strSchema, strName, strCondition);
   const strDataSql = filteredSql(strFilter);
 
   useEffect(() => {
@@ -386,7 +385,8 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
     setObjData({ status: 'loading' });
     try {
       const objResult = await api.query(crypto.randomUUID(), objConnection.id, strSql, DATA_ROWS, refDataSession.current, true, true);
-      setArrDataColumns(objResult.columns);
+      // MongoDB: no document, no columns; the filter line keeps the fields it knew.
+      if (objResult.columns.length > 0) setArrDataColumns(objResult.columns);
       // Everything fitted: no reason to hold a connection (the next read opens it again).
       if (!objResult.cursor) api.closeSession(refDataSession.current).catch(() => {});
       setObjData({ status: 'done', result: objResult });

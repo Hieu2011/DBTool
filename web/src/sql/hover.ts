@@ -30,6 +30,12 @@ const escapeMarkdown = (strText: string) => strText.replace(/([\\`*_{}[\]<>#|])/
 /** Monaco model uri -> how to fetch a table's Columns grid (full type, nullable, comment) on that editor's connection. */
 const dicColumnLoaders = new Map<string, ColumnLoader>();
 /** Column details already fetched, by loader and table: lower-case column name -> detail. */
+/** The table's own comment, kept beside its column details. */
+const dicTableComments = new WeakMap<Map<string, ColumnDetail>, string>();
+const commentLine = (dicDetails: Map<string, ColumnDetail> | null) => {
+  const strComment = (dicDetails && dicTableComments.get(dicDetails))?.replace(/\s+/g, ' ').trim();
+  return strComment ? escapeMarkdown(strComment.length > 200 ? strComment.slice(0, 199) + '…' : strComment) + '\n\n' : '';
+};
 const dicColumnDetails = new WeakMap<ColumnLoader, Map<string, Promise<Map<string, ColumnDetail> | null>>>();
 
 export function columnDetailsFor(objModel: Monaco.editor.ITextModel, fnLoad: ColumnLoader) {
@@ -38,7 +44,19 @@ export function columnDetailsFor(objModel: Monaco.editor.ITextModel, fnLoad: Col
 }
 
 /** What the metadata does not carry about a column. Fetched once per table; null when unknown or slow (the hover must not hang). */
-async function tableDetails(objModel: Monaco.editor.ITextModel, objTable: TableMeta): Promise<Map<string, ColumnDetail> | null> {
+async function tableDetails(objModel: Monaco.editor.ITextModel, objTable: TableMeta, intWaitMs = 2500): Promise<Map<string, ColumnDetail> | null> {
+  const objPending = pendingDetails(objModel, objTable);
+  if (!objPending) return null;
+  return Promise.race([objPending, new Promise<null>(fnResolve => setTimeout(() => fnResolve(null), intWaitMs))]);
+}
+
+/** Starts reading a table's column details so they are there when a suggestion asks: the list offers this table's columns. */
+export function warmDetails(objModel: Monaco.editor.ITextModel, objTable: TableMeta) {
+  pendingDetails(objModel, objTable);
+}
+
+/** The one read of a table's Columns grid, shared by everyone who asks. */
+function pendingDetails(objModel: Monaco.editor.ITextModel, objTable: TableMeta): Promise<Map<string, ColumnDetail> | null> | null {
   const fnLoad = dicColumnLoaders.get(objModel.uri.toString());
   if (!fnLoad) return null;
   let dicCache = dicColumnDetails.get(fnLoad);
@@ -70,16 +88,17 @@ async function tableDetails(objModel: Monaco.editor.ITextModel, objTable: TableM
           primary: hsPrimary.has(String(arrRow[intName] ?? '').toLowerCase()),
         });
       }
+      if (objDetail.comment) dicTableComments.set(dicResult, objDetail.comment);
       return dicResult;
     }, () => null);
     dicCache.set(strKey, objPending);
   }
-  return Promise.race([objPending, new Promise<null>(fnResolve => setTimeout(() => fnResolve(null), 2500))]);
+  return objPending;
 }
 
 /** TABLE.COLUMN (Column) / type, NOT NULL / comment. */
-async function columnMarkdown(objModel: Monaco.editor.ITextModel, objTable: TableMeta, objColumn: { name: string; dataType: string }) {
-  const objDetail = (await tableDetails(objModel, objTable))?.get(objColumn.name.toLowerCase());
+async function columnMarkdown(objModel: Monaco.editor.ITextModel, objTable: TableMeta, objColumn: { name: string; dataType: string }, intWaitMs?: number) {
+  const objDetail = (await tableDetails(objModel, objTable, intWaitMs))?.get(objColumn.name.toLowerCase());
   const arrLines = [
     `${objTable.name}.**${objColumn.name}** (Column)`,
     `${objColumn.name}  \`${objDetail?.type || objColumn.dataType}\`${objDetail ? (objDetail.notNull ? '  *NOT NULL*' : '  *NULL*') : ''}${objDetail?.primary ? '  *PRIMARY KEY*' : ''}`,
@@ -88,7 +107,29 @@ async function columnMarkdown(objModel: Monaco.editor.ITextModel, objTable: Tabl
   return arrLines;
 }
 
-const MAX_HOVER_COLUMNS = 20;
+/** The details pane beside the suggestion list: a table's columns, or one column's type / null / key / comment. */
+export async function suggestionDocs(objModel: Monaco.editor.ITextModel, objTable: TableMeta, objColumn?: { name: string; dataType: string }) {
+  // The pane must not wait on a slow or unreachable database: what the metadata knows shows at once.
+  if (objColumn) return (await columnMarkdown(objModel, objTable, objColumn, SUGGEST_WAIT_MS)).join('\n\n');
+  // The pane is narrower than a hover: two columns, the second one (type, key, comment) wraps.
+  const dicDetails = await tableDetails(objModel, objTable, SUGGEST_WAIT_MS);
+  const arrRows = objTable.columns.slice(0, MAX_HOVER_COLUMNS).map(objItem => {
+    const objDetail = dicDetails?.get(objItem.name.toLowerCase());
+    const strComment = objDetail?.comment.replace(/\s+/g, ' ').trim() ?? '';
+    return `| ${objDetail?.primary ? '**' + objItem.name + '**' : objItem.name} | \`${objDetail?.type || objItem.dataType || '?'}\``
+      + `${objDetail?.primary ? ' *PK*' : objDetail?.notNull ? ' *NOT NULL*' : ''}`
+      + `${strComment ? ' ' + escapeMarkdown(strComment.length > 90 ? strComment.slice(0, 89) + '…' : strComment) : ''} |`;
+  });
+  if (objTable.columns.length > MAX_HOVER_COLUMNS) arrRows.push(`| … ${objTable.columns.length - MAX_HOVER_COLUMNS} more | |`);
+  return [
+    `**${objTable.schema}.${objTable.name}** — ${objTable.type.toLowerCase()}, ${objTable.columns.length} columns`,
+    commentLine(dicDetails) + ['| Column | Type |', '|---|---|', ...arrRows].join('\n'),
+  ].join('\n\n');
+}
+
+// Hover and pane scroll: every column of a normal table shows, the cap only guards against huge ones.
+const MAX_HOVER_COLUMNS = 200;
+const SUGGEST_WAIT_MS = 400;
 const ROUTINE_TYPES = ['FUNCTION', 'PROCEDURE'];
 
 // name(parameters) | what it returns. Shared by both dialects unless listed in ORACLE_ONLY / PG_ONLY.
@@ -265,7 +306,7 @@ async function tableMarkdown(objModel: Monaco.editor.ITextModel, objTable: Table
       + `| ${escapeMarkdown(strComment.length > 70 ? strComment.slice(0, 69) + '…' : strComment)} |`;
   });
   if (strMore) arrRows.push(`| ${strMore} | | | |`);
-  return [strTitle, ['| Column | Type | Null | Comment |', '|---|---|---|---|', ...arrRows].join('\n')];
+  return [strTitle, commentLine(dicDetails) + ['| Column | Type | Null | Comment |', '|---|---|---|---|', ...arrRows].join('\n')];
 }
 
 /** The call the cursor is inside: its name (lower case, maybe schema-qualified) and the argument index. */

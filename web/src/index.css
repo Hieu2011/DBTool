@@ -82,7 +82,7 @@ input, select, textarea { user-select: text; }
 .monaco-editor .dbstudio-link { color: var(--accent) !important; text-decoration: underline; text-underline-offset: 3px; cursor: pointer !important; }
 
 /* Hover cards of the editors (table, column, routine): small and tight, like dbForge. */
-.monaco-hover { border-radius: 6px !important; border: 1px solid var(--line) !important; background: var(--panel) !important;
+.monaco-hover { border-radius: 8px !important; border: 1px solid var(--line) !important; background: var(--panel) !important;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.25); overflow: hidden; font-size: 12px !important; line-height: 18px !important; }
 .monaco-hover .hover-contents { padding: 3px 9px !important; }
 .monaco-hover .hover-contents p { margin: 0 !important; }
@@ -99,6 +99,29 @@ input, select, textarea { user-select: text; }
 .monaco-hover code { padding: 0 !important; background: transparent !important; color: #0E7C66; font-size: 12px; }
 .monaco-hover em { font-style: normal; font-size: 11px; color: var(--accent); }
 @media (prefers-color-scheme: dark) { .monaco-hover code { color: #6FD0B5; } }
+
+/* Suggestion list and its details pane: the app's panels (rounded, own colors), not Monaco's square boxes. */
+.monaco-editor .suggest-widget { border-radius: 8px !important; border: 1px solid var(--line) !important; overflow: hidden; box-shadow: 0 10px 28px rgb(0 0 0 / .28) !important; }
+.monaco-editor .suggest-details { border-radius: 8px !important; border: 1px solid var(--line) !important; background: var(--panel) !important;
+  color: var(--fg) !important; overflow: hidden; box-shadow: 0 10px 28px rgb(0 0 0 / .28); }
+.monaco-editor .suggest-details-container { padding: 0 4px; }
+.suggest-details .body > .header { padding: 2px 4px 0 6px; }
+.suggest-details .body > .header > .type { font-size: 12px !important; color: var(--muted); opacity: 1 !important; }
+.suggest-details .body > .docs { padding: 2px 12px 10px !important; margin: 0 !important; box-sizing: border-box; width: 100%; font-size: 13px !important; line-height: 1.55 !important; }
+.suggest-details .docs p { margin: 3px 0 !important; }
+/* Narrower than a hover: two columns, the second one (type, key, comment) wraps. */
+.suggest-details table { border-collapse: collapse; margin: 6px 0 0; width: 100%; font-size: 13px; }
+.suggest-details th { padding: 0 14px 4px 0; text-align: left; font-weight: 600; font-size: 11px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted); border-bottom: 1px solid var(--line); }
+.suggest-details td { padding: 3px 14px 3px 0; line-height: 19px; vertical-align: top; color: var(--muted); border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.suggest-details tr:last-child td { border-bottom: 0; }
+.suggest-details td:first-child { white-space: nowrap; color: var(--fg); font-weight: 500; font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; }
+.suggest-details td:last-child, .suggest-details th:last-child { padding-right: 0; }
+.suggest-details td strong, .suggest-details .docs p strong { color: var(--accent); }
+.suggest-details .docs code { padding: 0 !important; background: transparent !important; color: var(--syn-number); font-size: 13px; }
+.suggest-details .docs em { font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 4px; padding: 0 4px; margin-left: 2px; white-space: nowrap; }
+
 
 /* Edge draws its own "reveal password" eye and clear cross inside inputs: the app has its own. */
 input::-ms-reveal, input::-ms-clear { display: none; }

@@ -49,19 +49,21 @@ public abstract partial class AdoProviderBase
         foreach (var (strTitle, strSql) in lstQueries)
             lstSections.Add(new ObjectSection(strTitle, await ExecuteOnAsync(objConn, null, strSql, MaxSectionRows, objCancelToken, objObject)));
 
-        // The grids are still useful when the DDL can't be built (missing privilege, old server).
-        string? strDdl = null, strDdlError = null;
-        if (!boolFull || strSection is not null) return new ObjectDetail(lstSections, null);
-        try { strDdl = await LoadDdlAsync(objConn, objObject, objCancelToken); }
-        catch (DbException objEx) { strDdlError = DescribeError(objEx).Message; }
+        if (strSection is not null) return new ObjectDetail(lstSections, null);
 
-        // Optional: a comment that can't be read is simply not shown.
+        // Optional: a comment that can't be read is simply not shown. One cheap scalar, so the quick load has it too (editor hover).
         string? strComment = null;
         if (CommentSql(objObject) is { } strCommentSql)
         {
             try { strComment = await ScalarAsync(objConn, strCommentSql, objObject, objCancelToken); }
             catch (DbException) { }
         }
+        if (!boolFull) return new ObjectDetail(lstSections, null, null, strComment);
+
+        // The grids are still useful when the DDL can't be built (missing privilege, old server).
+        string? strDdl = null, strDdlError = null;
+        try { strDdl = await LoadDdlAsync(objConn, objObject, objCancelToken); }
+        catch (DbException objEx) { strDdlError = DescribeError(objEx).Message; }
 
         return new ObjectDetail(lstSections, strDdl, strDdlError, strComment);
     }

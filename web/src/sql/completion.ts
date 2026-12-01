@@ -14,6 +14,7 @@ import type { DbKind, SchemaMetadata, TableMeta } from '../types';
 import type { AnalyzeRequest, AnalyzeResponse, ParserDialect, ScopeTable, SqlAnalysis } from './analysis';
 import { builtinSnippets, snippetCode, snippetLabel } from './builtinSnippets';
 import { derivedTables, type DerivedTable } from './derived';
+import { suggestionDocs, warmDetails } from './hover';
 import { qualifiedName, quoteIdent } from './identifiers';
 import ParserWorker from './parser.worker?worker';
 import { getSnippets } from './snippets';
@@ -223,12 +224,29 @@ const FILTER_CLAUSES = new Set(['where', 'on', 'having', 'group by', 'order by',
 let boolRegistered = false;
 
 export function registerSqlCompletion(objMonaco: typeof Monaco) {
+  let boolCardOpen = false;
   if (boolRegistered) return;
   boolRegistered = true;
 
+  // What a table / column item is about: its details pane is written when the item gets the focus (one catalog read per table).
+  const dicDocs = new WeakMap<Monaco.languages.CompletionItem, { model: Monaco.editor.ITextModel; table: TableMeta; column?: { name: string; dataType: string } }>();
+
   const objProvider: Monaco.languages.CompletionItemProvider = {
+    async resolveCompletionItem(objItem) {
+      const objAbout = dicDocs.get(objItem);
+      if (!objAbout || objItem.documentation) return objItem;
+      try {
+        objItem.documentation = { value: await suggestionDocs(objAbout.model, objAbout.table, objAbout.column) };
+      } catch { /* the list works without the pane */ }
+      return objItem;
+    },
     triggerCharacters: ['.', ' '],
     async provideCompletionItems(objModel, objPosition, _objContext, objToken) {
+      // The table card of an alias (see `scoped`) must not stay over the list of the next key.
+      if (boolCardOpen) {
+        boolCardOpen = false;
+        objMonaco.editor.getEditors().find(objItem => objItem.getModel() === objModel)?.trigger('dbstudio', 'editor.action.hideHover', {});
+      }
       const objKnown = dicRegistry.get(objModel.uri.toString())?.();
       const objMeta = objKnown && await withNamedSchemas(objModel, objPosition, objKnown);
       if (objToken.isCancellationRequested) return { suggestions: [] };
@@ -279,6 +297,12 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
           && /^\s*(?:$|[;)]|(?:where|join|inner|left|right|full|cross|on|order|group)\b)/i.test(strAfter);
         return hsAliasTaken = boolFits ? new Set(tablesInQuery(objMeta, objStatement?.sql ?? strSql).keys()) : null;
       };
+      const withDocs = (objItem: Monaco.languages.CompletionItem, objTable: TableMeta, objColumn?: { name: string; dataType: string }) => {
+        dicDocs.set(objItem, { model: objModel, table: objTable, column: objColumn });
+        // Its columns are on offer: their comments are read now, not when the first one gets the focus.
+        if (objColumn) warmDetails(objModel, objTable);
+        return objItem;
+      };
       const aliasFor = (objTable: TableMeta) => {
         const hsTaken = aliasesTaken();
         if (!hsTaken) return '';
@@ -288,7 +312,7 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
           strAlias = `${/^\d/.test(strBase) ? 'T' : strBase}${intNext}`;
         return ` ${strAlias}`;
       };
-      const tableItem = (objTable: TableMeta, boolQualify = true) => ({
+      const tableItem = (objTable: TableMeta, boolQualify = true) => withDocs({
         label: objTable.name,
         kind: objTable.type === 'VIEW' ? objKind.Interface : objKind.Struct,
         detail: `${objTable.type.toLowerCase()} ${objTable.schema}`,
@@ -297,7 +321,7 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
           : quoteIdent(objTable.name, strDbKind)) + aliasFor(objTable),
         range: objRange,
         sortText: '2' + objTable.name,
-      });
+      }, objTable);
       // Where a table fits, so does a schema: picking one writes SCHEMA. and lists its tables (Oracle loads it on the way).
       const schemaItems = (): Monaco.languages.CompletionItem[] =>
         (objMeta.schemas ?? [...new Set(objMeta.tables.map(objTable => objTable.schema))]).map(strSchema => ({
@@ -317,17 +341,19 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
         if (!dicGroup.has(strKey)) dicGroup.set(strKey, String(dicGroup.size).padStart(2, '0'));
         return dicGroup.get(strKey)!;
       };
-      const columnItems = (objTable: TableMeta, strAlias?: string): Monaco.languages.CompletionItem[] => objTable.columns.map((objColumn, intIndex) => ({
+      const columnItems = (objTable: TableMeta, strAlias?: string): Monaco.languages.CompletionItem[] => objTable.columns.map((objColumn, intIndex) => withDocs({
         // The list itself says whose column it is: PS.STOREID, with the table at the right edge.
-        label: { label: strAlias ? `${strAlias}.${objColumn.name}` : objColumn.name, description: objTable.name },
+        // The type sits in the row itself (the list is wide and mostly empty); the pane beside it adds null / key / comment.
+        label: { label: strAlias ? `${strAlias}.${objColumn.name}` : objColumn.name, detail: objColumn.dataType ? `  ${objColumn.dataType}` : undefined, description: objTable.name },
         kind: objKind.Field,
         detail: `${objColumn.dataType}  ${strAlias ? `${strAlias} · ` : ''}${objTable.name}`,
         insertText: strAlias ? `${strAlias}.${objColumn.name}` : objColumn.name,
         // Typing the alias alone (`ps`) already lists its columns, as typing a column name does.
-        filterText: strAlias ? `${strAlias}.${objColumn.name}` : objColumn.name,
+        // The bare name leads: a match at the start of the text is what outranks the keywords (`cus` -> CUSTOMERID, not current_schema).
+        filterText: strAlias ? `${objColumn.name} ${strAlias}.${objColumn.name}` : objColumn.name,
         range: objRange,
         sortText: '1' + groupOf(`${strAlias ?? ''}|${objTable.schema}.${objTable.name}`) + String(intIndex).padStart(4, '0'),
-      }));
+      }, objTable, objColumn));
       // PostgreSQL takes no alias on the column an UPDATE sets.
       const aliasAllowed = () => !(strDialect === 'pgsql' && /\bset\b(?:(?!\bwhere\b)[^;])*$/i.test(strTextBefore));
       /** Columns of the tables the text names (FROM / JOIN / UPDATE / INTO), each with its table's alias when it has one. */
@@ -342,15 +368,38 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
         return [...dicAlias].flatMap(([objTable, strAlias]) => columnItems(objTable, strAlias));
       };
       /** An alias (or table name) of the statement: picked, it writes `name.` and opens the list of its columns. */
-      const scopeNameItem = (strName: string, strOf: string, boolIsAlias: boolean): Monaco.languages.CompletionItem => ({
-        label: { label: strName, description: boolIsAlias ? `alias of ${strOf}` : strOf },
-        kind: objKind.Variable,
-        insertText: `${strName}.`,
-        filterText: strName,
-        range: objRange,
-        sortText: '05' + String(intScopeNames++).padStart(2, '0'), // above the columns ('1…')
-        command: { id: 'editor.action.triggerSuggest', title: 'Columns' },
-      });
+      const scopeNameItem = (strName: string, strOf: string, boolIsAlias: boolean): Monaco.languages.CompletionItem => {
+        const objItem: Monaco.languages.CompletionItem = {
+          label: { label: strName, description: boolIsAlias ? `alias of ${strOf}` : strOf },
+          kind: objKind.Variable,
+          insertText: `${strName}.`,
+          filterText: strName,
+          range: objRange,
+          sortText: '05' + String(intScopeNames++).padStart(2, '0'), // above the columns ('1…')
+          command: { id: 'editor.action.triggerSuggest', title: 'Columns' },
+        };
+        // An alias stands for its table: the pane lists that table's columns.
+        const objTable = findTable(objMeta, strOf);
+        return objTable ? withDocs(objItem, objTable) : objItem;
+      };
+      // The typed word is exactly an alias / table of the statement: its table card alone, columns come after the dot.
+      // Incomplete: the next key asks again, so the columns return once the word is no longer the alias.
+      const scoped = (arrItems: Monaco.languages.CompletionItem[]): Monaco.languages.CompletionList => {
+        const strTyped = objWord.word.toLowerCase();
+        const arrNames = arrItems.filter(objItem => objItem.kind === objKind.Variable);
+        if (arrNames.length === 0) return { suggestions: arrItems };
+        const boolExact = arrNames.some(objItem => objItem.filterText?.toLowerCase() === strTyped);
+        if (!boolExact) return { suggestions: arrItems, incomplete: true };
+        // No list at all (anh, 2026-11-30): the table's hover card opens under the word instead of a one-row list + side pane.
+        window.setTimeout(() => {
+          const objEditor = objMonaco.editor.getEditors().find(objItem => objItem.getModel() === objModel && objItem.hasTextFocus());
+          const objAt = objEditor?.getPosition();
+          if (!objEditor || !objAt || objModel.getWordUntilPosition(objAt).word.toLowerCase() !== strTyped) return;
+          objEditor.trigger('dbstudio', 'editor.action.showHover', { focus: 'noAutoFocus' });
+          boolCardOpen = true;
+        }, 80);
+        return { suggestions: [], incomplete: true };
+      };
       /** The same, read from the text (FROM / JOIN ...) when the parser gave no scope. */
       const namedTables = (strText: string) => {
         const dicNames = new Map<string, Monaco.languages.CompletionItem>();
@@ -498,7 +547,7 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
         // After FROM / JOIN only names fit; snippets and keywords would bury them.
         if (!boolTables || boolColumns) arrItems.unshift(...snippetItems());
         if (!boolTables || boolColumns || arrItems.length === 0) arrItems.push(...keywordItems(arrKeywords));
-        return { suggestions: arrItems };
+        return scoped(arrItems);
       }
 
       // ---- regex rules ----
@@ -509,7 +558,7 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
 
       const arrColumns = columnsOfTables(objStatement?.sql ?? strSql);
       if (boolFilterClause && arrColumns.length > 0)
-        return { suggestions: [...namedTables(objStatement?.sql ?? strSql), ...arrColumns,...arrDerived.flatMap(textDerivedItems), ...snippetItems(), ...keywordItems()] };
+        return scoped([...namedTables(objStatement?.sql ?? strSql), ...arrColumns,...arrDerived.flatMap(textDerivedItems), ...snippetItems(), ...keywordItems()]);
       return {
         suggestions: [...snippetItems(), ...arrColumns, ...arrDerived.flatMap(textDerivedItems), ...objMeta.tables.map(objItem => tableItem(objItem)),
           ...schemaItems(), ...keywordItems()],

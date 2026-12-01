@@ -1,9 +1,15 @@
 import * as monaco from 'monaco-editor/editor/editor.api.js';
 import './monacoContrib';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import { StandaloneServices } from 'monaco-editor/editor/standalone/browser/standaloneServices.js';
+import { IStorageService } from 'monaco-editor/platform/storage/common/storage.js';
 
 // Load Monaco from the bundle (no CDN): the app must work offline.
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
+
+// The details pane of the suggestion list (a column's type and comment, a table's columns) starts open, as in dbForge.
+// Monaco keeps that switch in its storage service (memory only here), off by default; Ctrl+Space still toggles it.
+try { StandaloneServices.get(IStorageService).store('expandSuggestionDocs', true, 0, 0); } catch { /* internal API moved: the pane starts closed */ }
 
 // Column (block) selection from the keyboard, as in dbForge / Visual Studio: Alt + Shift + arrows.
 monaco.editor.addKeybindingRules((['Up', 'Down', 'Left', 'Right'] as const).map(strArrow => ({

@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Text.RegularExpressions;
 using DbStudio.Core;
+using Npgsql;
+using NpgsqlTypes;
 
 namespace DbStudio.Providers;
 
@@ -43,6 +45,60 @@ public sealed partial class PostgresProvider
 
     private static readonly Regex SelectCall = new(@"^\s*select\b[^;]*\(", RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
+    // EXEC name(args) is a habit from SQL*Plus / SQL Server. EXECUTE runs a prepared statement, unless the name has a schema.
+    private static readonly Regex ExecCall = new(@"^\s*(?:exec\s+|execute\s+(?=[^\s(]+\.))(?!immediate\b)(.+)$",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+    private static readonly Regex CallStatement = new(
+        @"^\s*call\s+((?:""[^""]+""|[\w$]+)(?:\s*\.\s*(?:""[^""]+""|[\w$]+))?)\s*(\(.*\))\s*;?\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+    protected override string PrepareSql(string strSql)
+    {
+        if (ExecCall.Match(strSql) is not { Success: true } objExec) return strSql;
+        var strCall = objExec.Groups[1].Value.TrimEnd().TrimEnd(';').TrimEnd();
+        return $"CALL {strCall}{(strCall.EndsWith(')') ? "" : "()")}";
+    }
+
+    /// <summary>Function: the name is only a function, so CALL cannot run it. Cursor: a procedure that hands back a refcursor.</summary>
+    private sealed record CallTarget(string SelectSql, bool Function, bool Cursor);
+
+    /// <summary>What a CALL / EXEC names, read from the catalog. Null: not a call, or the catalog gave no answer.</summary>
+    private async Task<CallTarget?> DescribeCallAsync(DbConnection objConn, DbTransaction? objTransaction, string strSql,
+        CancellationToken objCancelToken)
+    {
+        if (CallStatement.Match(PrepareSql(strSql)) is not { Success: true } objMatch) return null;
+        static string Unquote(string strPart) => strPart.Trim() is ['"', .. var strInner, '"'] ? strInner : strPart.Trim().ToLowerInvariant();
+        var arrParts = Regex.Split(objMatch.Groups[1].Value, @"\.(?=(?:[^""]*""[^""]*"")*[^""]*$)");
+        try
+        {
+            await using var objCmd = objConn.CreateCommand();
+            objCmd.Transaction = objTransaction;
+            objCmd.CommandText = """
+                SELECT count(*),
+                       coalesce(bool_or(p.prokind = 'p'), false),
+                       coalesce(bool_or(p.prokind = 'p' AND 'refcursor'::regtype = ANY (coalesce(p.proallargtypes, p.proargtypes::oid[]))), false)
+                FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE p.proname = @name
+                  AND CASE WHEN @schema IS NULL THEN pg_function_is_visible(p.oid) ELSE n.nspname = @schema END
+                """;
+            objCmd.Parameters.Add(new NpgsqlParameter("name", NpgsqlDbType.Text) { Value = Unquote(arrParts[^1]) });
+            objCmd.Parameters.Add(new NpgsqlParameter("schema", NpgsqlDbType.Text) { Value = arrParts.Length > 1 ? Unquote(arrParts[0]) : DBNull.Value });
+            await using var objReader = await objCmd.ExecuteReaderAsync(objCancelToken);
+            if (!await objReader.ReadAsync(objCancelToken)) return null;
+            var boolProcedure = objReader.GetBoolean(1);
+            return new CallTarget($"SELECT * FROM {objMatch.Groups[1].Value}{objMatch.Groups[2].Value}",
+                objReader.GetInt64(0) > 0 && !boolProcedure, objReader.GetBoolean(2));
+        }
+        catch (Exception objEx) when (objEx is DbException or InvalidOperationException) { return null; }
+    }
+
+    // CALL / EXEC of a function (the MWG stores are functions): PostgreSQL only takes SELECT for those.
+    protected override async Task<string> ResolveEditorSqlAsync(DbConnection objConn, DbTransaction? objTransaction, string strSql,
+        CancellationToken objCancelToken) =>
+        await DescribeCallAsync(objConn, objTransaction, strSql, objCancelToken) is { Function: true } objCall ? objCall.SelectSql : strSql;
+
     // One row more than the limit tells "there is more" without cancelling: a cancel
     // would abort the transaction and undo what the function wrote.
     private async Task<QueryResult> FetchCursorAsync(DbConnection objConn, DbTransaction objTransaction, string strCursor,
@@ -60,10 +116,14 @@ public sealed partial class PostgresProvider
 
     // Auto-commit closes a refcursor as soon as the SELECT ends, so a SELECT that returns
     // only refcursors is run in a short transaction and answered with the cursors' rows.
-    protected override async Task<QueryResult> ExecuteAutoCommitAsync(DbConnection objConn, string strSql, int intMaxRows,
+    protected override async Task<QueryResult> ExecuteAutoCommitAsync(DbConnection objConn, string strText, int intMaxRows,
         CancellationToken objCancelToken, IRowSink? objSink = null, CursorSlot? objKeep = null)
     {
-        if (!SelectCall.IsMatch(strSql)) return await base.ExecuteAutoCommitAsync(objConn, strSql, intMaxRows, objCancelToken, objSink, objKeep);
+        // A procedure with a refcursor needs the same transaction. Other procedures run bare: they may COMMIT inside.
+        var objCall = await DescribeCallAsync(objConn, null, strText, objCancelToken);
+        var strSql = objCall is { Function: true } ? objCall.SelectSql : strText;
+        if (!SelectCall.IsMatch(strSql) && objCall is not { Cursor: true })
+            return await base.ExecuteAutoCommitAsync(objConn, strSql, intMaxRows, objCancelToken, objSink, objKeep);
 
         DbTransaction objTransaction;
         try { objTransaction = await objConn.BeginTransactionAsync(objCancelToken); }

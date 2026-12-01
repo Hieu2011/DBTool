@@ -78,6 +78,10 @@ public abstract partial class AdoProviderBase : IDbProvider
         CancellationToken objCancelToken, IRowSink? objSink = null, CursorSlot? objKeep = null) =>
         ExecuteOnAsync(objConn, null, strSql, intMaxRows, objCancelToken, objSink: objSink, objKeep: objKeep);
 
+    /// <summary>The statement to send for SQL typed in the editor (PostgreSQL: CALL of a function becomes a SELECT). Must not throw.</summary>
+    protected virtual Task<string> ResolveEditorSqlAsync(DbConnection objConn, DbTransaction? objTransaction, string strSql,
+        CancellationToken objCancelToken) => Task.FromResult(strSql);
+
     /// <summary>Parameters the driver must add for SQL typed in the editor (Oracle: cursor placeholders).</summary>
     protected virtual void BindEditorParameters(DbCommand objCmd) { }
 
@@ -125,7 +129,7 @@ public abstract partial class AdoProviderBase : IDbProvider
         var objCmd = objConn.CreateCommand();
         await using var objOwner = new CommandOwner(objCmd);
         objCmd.Transaction = objTransaction;
-        objCmd.CommandText = PrepareSql(strSql);
+        objCmd.CommandText = PrepareSql(boolEditorSql ? await ResolveEditorSqlAsync(objConn, objTransaction, strSql, objCancelToken) : strSql);
         objCmd.CommandTimeout = 0; // the Stop button is the timeout
         if (objBind is not null) BindObject(objCmd, objBind);
         if (arrParams is not null) BindParams(objCmd, arrParams);
