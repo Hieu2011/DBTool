@@ -88,7 +88,7 @@ public abstract partial class AdoProviderBase
             {
                 objResult = _objTransaction is null
                     ? await objProvider.ExecuteAutoCommitAsync(_objConn, strSql, intMaxRows, objCancelToken, objSink, objSlot)
-                    : await objProvider.ExecuteOnAsync(_objConn, _objTransaction, strSql, intMaxRows, objCancelToken, objSink: objSink, objKeep: objSlot);
+                    : await objProvider.ExecuteInTransactionAsync(_objConn, _objTransaction, strSql, intMaxRows, objCancelToken, objSink, objSlot);
             }
             catch
             {

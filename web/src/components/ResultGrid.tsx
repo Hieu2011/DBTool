@@ -4,7 +4,7 @@ import type { QueryResult } from '../types';
 import { downloadBlob } from '../diagramExport';
 import { exportFileName, toCsv, toXlsx } from '../exportData';
 import { DatePickerButton, isDateType } from './DatePicker';
-import { IconClose, IconDownload, IconFilter, IconPencil } from './icons';
+import { IconClose, IconDownload, IconFilter, IconPencil, IconSearch } from './icons';
 import { ContextMenu } from './ContextMenu';
 
 const ROW_H = 28;
@@ -79,6 +79,10 @@ export function ResultGrid({ objResult, onSelectRow, strExportName, objEdit, hsR
   const [hsHidden, setHsHidden] = useState<Set<number>>(new Set());
   const [arrPinned, setArrPinned] = useState<number[]>([]);
   const [objHeadMenu, setObjHeadMenu] = useState<{ x: number; y: number; col: number } | null>(null);
+  // Columns in the order the user arranged them (original indexes); empty = the result's own order.
+  const [arrOrder, setArrOrder] = useState<number[]>([]);
+  // "Show another column here": the search box under a header.
+  const [objPick, setObjPick] = useState<{ col: number; x: number; y: number; up: boolean; text: string; active: number } | null>(null);
   // Find in the grid (Ctrl+F): null = closed.
   const [strFind, setStrFind] = useState<string | null>(null);
   const [boolNotFound, setBoolNotFound] = useState(false);
@@ -123,11 +127,15 @@ export function ResultGrid({ objResult, onSelectRow, strExportName, objEdit, hsR
     return Math.min(Math.max(intChars * CHAR_W + 20, 80), 460);
   }), [objResult]);
   const arrWidths = useMemo(() => arrAutoWidths.map((intWidth, intCol) => dicWidths[intCol] ?? intWidth), [arrAutoWidths, dicWidths]);
+  // A stored order only fits the result it was made for.
+  const arrBase = useMemo(() => (arrOrder.length === objResult.columns.length ? arrOrder : objResult.columns.map((_, intCol) => intCol)),
+    [arrOrder, objResult]);
+  const boolReordered = arrOrder.length === objResult.columns.length;
   // Columns in the order drawn: the pinned ones first, hidden ones left out.
   const arrCols = useMemo(() => {
     const arrShownPinned = arrPinned.filter(intCol => intCol < objResult.columns.length && !hsHidden.has(intCol));
-    return [...arrShownPinned, ...objResult.columns.map((_, intCol) => intCol).filter(intCol => !hsHidden.has(intCol) && !arrShownPinned.includes(intCol))];
-  }, [objResult, arrPinned, hsHidden]);
+    return [...arrShownPinned, ...arrBase.filter(intCol => !hsHidden.has(intCol) && !arrShownPinned.includes(intCol))];
+  }, [objResult, arrPinned, hsHidden, arrBase]);
   // Left edge of each pinned column (they stay there while the rest scrolls sideways).
   const dicPinLeft = useMemo(() => {
     const dicLeft = new Map<number, number>();
@@ -430,13 +438,46 @@ export function ResultGrid({ objResult, onSelectRow, strExportName, objEdit, hsR
     }
   };
 
-  // Exports what the grid shows: the loaded rows, after the filter, in the sorted order.
+  // Exports what the grid shows: the loaded rows, after the filter, in the sorted order, columns in the order drawn.
+  // Hidden columns still go to the file, after the shown ones: hiding is for reading, not for dropping data.
   const exportRows = (strKind: 'csv' | 'xlsx') => {
     setBoolExportMenu(false);
-    const arrRows = arrView.map(intRow => objResult.rows[intRow]);
-    downloadBlob(strKind === 'csv' ? toCsv(objResult.columns, arrRows) : toXlsx(objResult.columns, arrRows),
+    const arrOut = [...arrCols, ...arrBase.filter(intCol => !arrCols.includes(intCol))];
+    const arrColumns = arrOut.map(intCol => objResult.columns[intCol]);
+    const arrRows = arrView.map(intRow => arrOut.map(intCol => objResult.rows[intRow][intCol]));
+    downloadBlob(strKind === 'csv' ? toCsv(arrColumns, arrRows) : toXlsx(arrColumns, arrRows),
       exportFileName(strExportName ?? 'result', strKind));
   };
+
+  /** The column picked in the search box takes the place of intFrom; the two swap, so no column is lost. */
+  const swapColumns = (intFrom: number, intTo: number) => {
+    setObjPick(null);
+    refScroller.current?.focus({ preventScroll: true });
+    if (intFrom === intTo) return;
+    const arrNext = [...arrBase];
+    const [intA, intB] = [arrNext.indexOf(intFrom), arrNext.indexOf(intTo)];
+    [arrNext[intA], arrNext[intB]] = [intTo, intFrom];
+    setArrOrder(arrNext);
+    // The slot keeps its pin; a hidden column that was asked for shows again.
+    setArrPinned(arrPrev => arrPrev.map(intCol => (intCol === intFrom ? intTo : intCol === intTo ? intFrom : intCol)));
+    setHsHidden(hsPrev => { if (!hsPrev.has(intTo)) return hsPrev; const hsNext = new Set(hsPrev); hsNext.delete(intTo); return hsNext; });
+  };
+  const openPick = (elHeader: Element, intCol: number) => {
+    const objRect = elHeader.getBoundingClientRect();
+    // Not enough room under the header (a short result pane): the box opens above it.
+    const boolUp = window.innerHeight - objRect.bottom < 330 && objRect.top > window.innerHeight - objRect.bottom;
+    setObjPick({ col: intCol, x: Math.max(4, Math.min(objRect.left, window.innerWidth - 268)), y: boolUp ? window.innerHeight - objRect.top + 2 : objRect.bottom + 2,
+      up: boolUp, text: '', active: 0 });
+  };
+  // Names that start with the text first, then the ones that contain it.
+  const arrPickList = useMemo(() => {
+    if (!objPick) return [];
+    const strText = objPick.text.trim().toLowerCase();
+    const arrAll = objResult.columns.map((objColumn, intCol) => ({ intCol, strName: objColumn.name, strType: objColumn.dataType })).filter(objItem => objItem.intCol !== objPick.col);
+    if (!strText) return arrAll.slice(0, 200);
+    const arrStart = arrAll.filter(objItem => objItem.strName.toLowerCase().startsWith(strText));
+    return [...arrStart, ...arrAll.filter(objItem => !arrStart.includes(objItem) && objItem.strName.toLowerCase().includes(strText))].slice(0, 200);
+  }, [objPick, objResult]);
 
   // asc → desc → original order
   const toggleSort = (intCol: number) =>
@@ -466,10 +507,51 @@ export function ResultGrid({ objResult, onSelectRow, strExportName, objEdit, hsR
           ? { label: 'Unpin column', onSelect: () => setArrPinned(arrPrev => arrPrev.filter(intCol => intCol !== objHeadMenu.col)) }
           : { label: 'Pin column to the left', onSelect: () => setArrPinned(arrPrev => [...arrPrev, objHeadMenu.col]) },
         { label: 'Hide column', disabled: arrCols.length <= 1, onSelect: () => setHsHidden(hsPrev => new Set(hsPrev).add(objHeadMenu.col)) },
+        { label: 'Show another column here…', disabled: objResult.columns.length <= 1, onSelect: () => {
+          const elHeader = refScroller.current?.querySelector(`[data-head="${objHeadMenu.col}"]`);
+          if (elHeader) openPick(elHeader, objHeadMenu.col);
+        } },
         { kind: 'separator' },
         { label: `Show all columns${hsHidden.size > 0 ? ` (${hsHidden.size} hidden)` : ''}`, disabled: hsHidden.size === 0, onSelect: () => setHsHidden(new Set()) },
         { label: 'Reset column widths', disabled: Object.keys(dicWidths).length === 0, onSelect: () => setDicWidths({}) },
+        { label: 'Reset column order', disabled: arrOrder.length === 0, onSelect: () => setArrOrder([]) },
       ]} />
+    )}
+    {boolReordered && (
+      <button type="button" className="btn absolute bottom-5 right-5 z-20 h-6 px-2 font-sans text-xs shadow-lg" title="Put the columns back in the order of the result"
+        onClick={() => { setArrOrder([]); setObjPick(null); }}>
+        ↺ Reset columns
+      </button>
+    )}
+    {objPick && (
+      <div className="fixed z-30 w-64 rounded-md border border-line bg-panel p-1.5 font-sans text-xs shadow-lg" style={objPick.up ? { left: objPick.x, bottom: objPick.y } : { left: objPick.x, top: objPick.y }}
+        onBlur={objEvent => { if (!objEvent.currentTarget.contains(objEvent.relatedTarget)) setObjPick(null); }}>
+        <input autoFocus value={objPick.text} placeholder={`Column to show instead of ${objResult.columns[objPick.col]?.name ?? ''}`} aria-label="Search column"
+          className="field h-7 text-xs"
+          onChange={objEvent => setObjPick({ ...objPick, text: objEvent.target.value, active: 0 })}
+          onKeyDown={objEvent => {
+            objEvent.stopPropagation();
+            if (objEvent.key === 'Escape') { setObjPick(null); refScroller.current?.focus({ preventScroll: true }); }
+            else if (objEvent.key === 'ArrowDown' || objEvent.key === 'ArrowUp') {
+              objEvent.preventDefault();
+              const intNext = objPick.active + (objEvent.key === 'ArrowDown' ? 1 : -1);
+              setObjPick({ ...objPick, active: Math.max(0, Math.min(arrPickList.length - 1, intNext)) });
+            }
+            else if (objEvent.key === 'Enter' && arrPickList[objPick.active]) { objEvent.preventDefault(); swapColumns(objPick.col, arrPickList[objPick.active].intCol); }
+          }} />
+        <div role="listbox" aria-label="Columns" className="mt-1 max-h-64 overflow-auto">
+          {arrPickList.length === 0 && <div className="px-2 py-1 text-muted">No column matches</div>}
+          {arrPickList.map((objItem, intIndex) => (
+            <button key={objItem.intCol} type="button" role="option" aria-selected={intIndex === objPick.active} tabIndex={-1}
+              ref={elItem => { if (elItem && intIndex === objPick.active) elItem.scrollIntoView({ block: 'nearest' }); }}
+              className={`flex w-full items-baseline gap-2 rounded px-2 py-1 text-left ${intIndex === objPick.active ? 'bg-hover' : 'hover:bg-hover'}`}
+              onMouseDown={objEvent => objEvent.preventDefault()} onClick={() => swapColumns(objPick.col, objItem.intCol)}>
+              <span className="truncate font-mono font-semibold">{objItem.strName}</span>
+              <span className="ml-auto shrink-0 text-[11px] text-muted">{hsHidden.has(objItem.intCol) ? 'hidden · ' : ''}{objItem.strType}</span>
+            </button>
+          ))}
+        </div>
+      </div>
     )}
     <div ref={refScroller} tabIndex={0} onPaste={onPaste}
       onScroll={onNearEnd && (objEvent => {
@@ -505,10 +587,10 @@ export function ResultGrid({ objResult, onSelectRow, strExportName, objEdit, hsR
               )}
             </div>
             {arrCols.map(intCol => [objResult.columns[intCol], intCol] as const).map(([objColumn, intCol]) => (
-              <div key={intCol} style={cellStyle(intCol, 'var(--bg)')} role="button" onClick={() => toggleSort(intCol)}
+              <div key={intCol} data-head={intCol} style={cellStyle(intCol, 'var(--bg)')} role="button" onClick={() => toggleSort(intCol)}
                 title="Click to sort · drag the right edge to resize · right-click to pin or hide"
                 onContextMenu={objEvent => { objEvent.preventDefault(); objEvent.stopPropagation(); setObjHeadMenu({ x: objEvent.clientX, y: objEvent.clientY, col: intCol }); }}
-                className={`relative shrink-0 cursor-pointer truncate border-r border-line px-2 py-1 hover:bg-hover ${arrNumeric[intCol] ? 'text-right' : ''} ${
+                className={`group relative shrink-0 cursor-pointer truncate border-r border-line px-2 py-1 hover:bg-hover ${arrNumeric[intCol] ? 'text-right' : ''} ${
                   objEdit?.arrEditable[intCol] ? 'bg-accent/10 shadow-[inset_0_-2px_0_var(--accent)]' : ''}`}>
                 <div className={`truncate text-[12px] font-semibold ${objEdit && !objEdit.arrEditable[intCol] ? 'opacity-60' : ''}`}>
                   {objEdit?.arrEditable[intCol] && <span className="mr-1 inline-block align-[-1px] text-accent"><IconPencil intSize={11} /></span>}
@@ -516,6 +598,13 @@ export function ResultGrid({ objResult, onSelectRow, strExportName, objEdit, hsR
                   {objSort?.col === intCol && <span className="ml-1 text-accent">{objSort.desc ? '▼' : '▲'}</span>}
                 </div>
                 <div className={`truncate text-[11px] text-muted ${objEdit && !objEdit.arrEditable[intCol] ? 'opacity-60' : ''}`}>{objColumn.dataType}</div>
+                {objResult.columns.length > 1 && (
+                  <button type="button" aria-label={`Show another column in place of ${objColumn.name}`} title="Show another column here (search by name)"
+                    className={`icon-btn icon-btn-sm absolute right-2 top-1 bg-bg ${objPick?.col === intCol ? 'text-accent' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+                    onClick={objEvent => { objEvent.stopPropagation(); openPick(objEvent.currentTarget.parentElement!, intCol); }}>
+                    <IconSearch intSize={12} />
+                  </button>
+                )}
                 <span role="separator" aria-label={`Resize ${objColumn.name}`} onPointerDown={objEvent => startResize(objEvent, intCol)}
                   onClick={objEvent => objEvent.stopPropagation()}
                   onDoubleClick={objEvent => { objEvent.stopPropagation(); setDicWidths(dicPrev => { const dicNext = { ...dicPrev }; delete dicNext[intCol]; return dicNext; }); }}

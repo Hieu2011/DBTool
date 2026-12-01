@@ -78,6 +78,11 @@ public abstract partial class AdoProviderBase : IDbProvider
         CancellationToken objCancelToken, IRowSink? objSink = null, CursorSlot? objKeep = null) =>
         ExecuteOnAsync(objConn, null, strSql, intMaxRows, objCancelToken, objSink: objSink, objKeep: objKeep);
 
+    /// <summary>One editor statement inside the session's open transaction (Manual tabs).</summary>
+    protected virtual Task<QueryResult> ExecuteInTransactionAsync(DbConnection objConn, DbTransaction objTransaction, string strSql,
+        int intMaxRows, CancellationToken objCancelToken, IRowSink? objSink = null, CursorSlot? objKeep = null) =>
+        ExecuteOnAsync(objConn, objTransaction, strSql, intMaxRows, objCancelToken, objSink: objSink, objKeep: objKeep);
+
     /// <summary>The statement to send for SQL typed in the editor (PostgreSQL: CALL of a function becomes a SELECT). Must not throw.</summary>
     protected virtual Task<string> ResolveEditorSqlAsync(DbConnection objConn, DbTransaction? objTransaction, string strSql,
         CancellationToken objCancelToken) => Task.FromResult(strSql);

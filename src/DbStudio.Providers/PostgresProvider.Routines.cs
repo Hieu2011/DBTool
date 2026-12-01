@@ -53,6 +53,11 @@ public sealed partial class PostgresProvider
         @"^\s*call\s+((?:""[^""]+""|[\w$]+)(?:\s*\.\s*(?:""[^""]+""|[\w$]+))?)\s*(\(.*\))\s*;?\s*$",
         RegexOptions.IgnoreCase | RegexOptions.Singleline);
 
+    // A statement that is one routine call: SELECT fn(...) / SELECT * FROM fn(...). Only these lose streaming in a Manual tab.
+    private static readonly Regex SingleCall = new(
+        @"^\s*select\s+(?:\*\s+from\s+)?(?:""[^""]+""|[\w$]+)(?:\s*\.\s*(?:""[^""]+""|[\w$]+))?\s*\(.*\)\s*;?\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
     protected override string PrepareSql(string strSql)
     {
         if (ExecCall.Match(strSql) is not { Success: true } objExec) return strSql;
@@ -164,6 +169,32 @@ public sealed partial class PostgresProvider
         {
             if (!boolKept) await objTransaction.DisposeAsync();
         }
+    }
+
+    // Manual tab: the cursors a call hands back are read into grids too, then closed so the same cursor name can be
+    // used by the next run. Not streamed: the rows may be cursor names.
+    protected override async Task<QueryResult> ExecuteInTransactionAsync(DbConnection objConn, DbTransaction objTransaction, string strText,
+        int intMaxRows, CancellationToken objCancelToken, IRowSink? objSink = null, CursorSlot? objKeep = null)
+    {
+        var objCall = await DescribeCallAsync(objConn, objTransaction, strText, objCancelToken);
+        var strSql = objCall is { Function: true } ? objCall.SelectSql : strText;
+        if (!SingleCall.IsMatch(strSql) && objCall is not { Cursor: true })
+            return await base.ExecuteInTransactionAsync(objConn, objTransaction, strSql, intMaxRows, objCancelToken, objSink, objKeep);
+
+        var objResult = await base.ExecuteInTransactionAsync(objConn, objTransaction, strSql, intMaxRows, objCancelToken, null, objKeep);
+        if (objKeep is { Reader: not null } || objResult.Truncated) return objResult;
+        if (objResult.Columns.Count == 0 || objResult.Columns.Any(objColumn => objColumn.DataType != "refcursor")) return objResult;
+
+        var lstGrids = new List<QueryResult>();
+        foreach (var strCursor in objResult.Rows.SelectMany(arrRow => arrRow).OfType<string>())
+        {
+            lstGrids.Add(await FetchCursorAsync(objConn, objTransaction, strCursor, intMaxRows, objCancelToken));
+            await RunAsync(objConn, objTransaction, $"CLOSE {Quote(strCursor)}", 0, objCancelToken);
+        }
+        if (Combine(lstGrids) is not { } objCursors) return objResult;
+        objCursors.ElapsedMs += objResult.ElapsedMs;
+        objCursors.Messages = objResult.Messages;
+        return objCursors;
     }
 
     protected override async Task<RoutineResult> ExecuteRoutineOnAsync(DbConnection objConn, DbObjectInfo objRoutine, RoutineInfo objInfo,

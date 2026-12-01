@@ -3,6 +3,13 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.14 — 2026-12-01
+
+- Lưới kết quả: rê chuột lên tiêu đề cột, bấm kính lúp (hoặc chuột phải → Show another column here…) rồi gõ tên cột để cột đó hiện vào đúng chỗ ấy; hai cột đổi chỗ cho nhau
+- Nút Reset columns ở góc phải dưới lưới để về thứ tự cột ban đầu
+- Export data của lưới (Excel / CSV) xuất cột theo thứ tự đang hiện
+- PostgreSQL, tab Manual: `call` / `exec` / `select store(...)` trả refcursor cũng ra thẳng dữ liệu; cursor được đóng sau khi đọc nên chạy lại cùng tên cursor không còn lỗi
+
 ## 1.1.13 — 2026-12-01
 
 - PostgreSQL: chạy store bằng `call` / `exec` được: `exec` hiểu như `call`, `call` vào function tự chạy thành SELECT, store trả refcursor ra thẳng dữ liệu (tab Auto-commit)
