@@ -6,7 +6,7 @@ import { showToast } from '../toast';
 import { metadataFor, registerSqlCompletion, schemaLoaderFor } from '../sql/completion';
 import { dialectOf, editorLanguage, hasTransactions, isSqlKind } from '../sql/dialect';
 import { registerRedisCompletion } from '../sql/redisCompletion';
-import { foldByStatement, registerSqlFolding } from '../sql/folding';
+import { attachFoldCursor, foldByStatement, registerSqlFolding } from '../sql/folding';
 import { registerMongoCompletion } from '../sql/mongoCompletion';
 import { columnDetailsFor, registerSqlHover, routinesFor } from '../sql/hover';
 import { attachAltClickCursor, attachObjectLinks } from '../sql/objectLinks';
@@ -255,6 +255,8 @@ export function QueryWorkspace({
       suggest: { showWords: false },
       quickSuggestions: { other: true, comments: false, strings: false },
       fixedOverflowWidgets: true,
+      // Table cards open under the word, not over the lines above it.
+      hover: { above: false },
       renderLineHighlight: 'line',
       padding: { top: 8 },
       // Alt + drag selects a column block (dbForge / Visual Studio); Ctrl + click adds a cursor.
@@ -264,6 +266,7 @@ export function QueryWorkspace({
     });
     // Alt + click adds a cursor where it lands (Alt + drag stays the column block).
     const fnForgetAltClick = attachAltClickCursor(objEditor, refHost.current!);
+    const fnForgetFoldCursor = attachFoldCursor(objEditor);
     // Alt+Z is Monaco's own toggle, but for one editor only: here it switches every tab and is remembered.
     objEditor.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.KeyZ, () => refOnToggleWordWrap.current());
     objEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => refRun.current(false));
@@ -345,6 +348,7 @@ export function QueryWorkspace({
       fnForgetColumns();
       fnForgetLoader();
       fnForgetAltClick();
+      fnForgetFoldCursor();
       objEditor.dispose();
       objModel.dispose();
     };

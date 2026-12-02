@@ -3,6 +3,15 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.15 — 2026-12-02
+
+- Gập dòng: bấm gập ở dòng SELECT là đóng cả câu query đó (kể cả subquery và các câu viết liền không có dấu ;)
+- Gập dòng: con trỏ nằm sau dấu ⋯ của dòng đang gập, gõ tiếp thì chữ nối vào cuối câu query, Enter thì thêm dòng mới bên dưới mà nhóm vẫn gập; mở nhóm ra thì con trỏ về chỗ cũ
+- Thẻ thông tin bảng gọn lại theo nội dung: 3 cột Column / Type / Comment, comment dài tự xuống dòng, kiểu dữ liệu viết gọn (varchar, timestamp…), luôn mở phía dưới chữ
+- Thẻ thông tin bảng hiện đủ mọi cột (không còn dòng "… more") và chờ đọc comment lâu hơn với bảng lớn thay vì hiện bản thiếu comment
+- Oracle: gợi ý thêm ROWNUM, ROWID, SYSTIMESTAMP, DUAL, DECODE, NVL2, TRUNC, CONNECT BY…; bỏ các từ không chạy trên 11g (LIMIT, OFFSET, FETCH FIRST…)
+- Tên hàm trong editor có màu riêng (NVL(...), TO_CHAR(...), function tự viết), kể cả ROWNUM, SYSDATE, NEXTVAL
+
 ## 1.1.14 — 2026-12-01
 
 - Lưới kết quả: rê chuột lên tiêu đề cột, bấm kính lúp (hoặc chuột phải → Show another column here…) rồi gõ tên cột để cột đó hiện vào đúng chỗ ấy; hai cột đổi chỗ cho nhau

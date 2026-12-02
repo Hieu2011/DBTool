@@ -87,17 +87,18 @@ input, select, textarea { user-select: text; }
 .monaco-hover .hover-contents { padding: 3px 9px !important; }
 .monaco-hover .hover-contents p { margin: 0 !important; }
 .monaco-hover .hover-row:not(:first-child):not(:empty) { border-top: 1px solid var(--line) !important; }
-.monaco-hover table { border-collapse: collapse; margin: 1px 0; min-width: 100%; font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; font-size: 12px; }
-.monaco-hover th { padding: 0 16px 1px 0; text-align: left; font-weight: 500; font-size: 11px; color: var(--muted); }
-.monaco-hover td { padding: 0 16px 0 0; white-space: nowrap; line-height: 17px; }
+/* A table card is as wide as its rows: name and type never wrap, the comment column wraps at a readable width. */
+.monaco-hover table { border-collapse: collapse; margin: 2px 0 1px; min-width: 220px; font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; font-size: 12px; }
+.monaco-hover th { padding: 0 14px 2px 0; text-align: left; font-weight: 500; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.monaco-hover td { padding: 1px 14px 1px 0; white-space: nowrap; line-height: 17px; vertical-align: top; }
 .monaco-hover td:last-child, .monaco-hover th:last-child { padding-right: 2px; }
-/* Null / key column and comment: quiet. */
-.monaco-hover td:nth-child(3) { font-size: 11px; color: var(--accent); }
-.monaco-hover td:nth-child(4) { font-family: inherit; color: var(--muted); }
+.monaco-hover td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; min-width: 90px; max-width: 300px; font-family: inherit; color: var(--muted); }
+/* Title and table comment follow the table's width instead of stretching the card. */
+.monaco-hover:has(table) p { width: 0; min-width: 100%; }
 .monaco-hover td strong { color: var(--accent); }
 /* type in green, NOT NULL / PRIMARY KEY in blue */
 .monaco-hover code { padding: 0 !important; background: transparent !important; color: #0E7C66; font-size: 12px; }
-.monaco-hover em { font-style: normal; font-size: 11px; color: var(--accent); }
+.monaco-hover em { font-style: normal; font-size: 10.5px; color: var(--accent); margin-left: 4px; }
 @media (prefers-color-scheme: dark) { .monaco-hover code { color: #6FD0B5; } }
 
 /* Suggestion list and its details pane: the app's panels (rounded, own colors), not Monaco's square boxes. */
@@ -192,3 +193,8 @@ kbd {
 
 .toast { animation: toast-in .18s ease-out; }
 @keyframes toast-in { from { opacity: 0; transform: translateX(16px); } }
+
+/* Caret at the end of a folded line: after the dots (folding.ts sets the class and the width). */
+.monaco-editor.caret-after-fold .cursors-layer .cursor {
+  transform: translateX(var(--fold-dots, 0px));
+}

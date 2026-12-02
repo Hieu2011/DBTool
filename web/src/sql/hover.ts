@@ -43,8 +43,12 @@ export function columnDetailsFor(objModel: Monaco.editor.ITextModel, fnLoad: Col
   return () => dicColumnLoaders.delete(objModel.uri.toString());
 }
 
+/** A hover waits this long for the catalog (Monaco shows "Loading…"): a big Oracle table takes several seconds the first time. */
+const HOVER_WAIT_MS = 12_000;
+const DETAIL_RETRY_MS = 30_000;
+
 /** What the metadata does not carry about a column. Fetched once per table; null when unknown or slow (the hover must not hang). */
-async function tableDetails(objModel: Monaco.editor.ITextModel, objTable: TableMeta, intWaitMs = 2500): Promise<Map<string, ColumnDetail> | null> {
+async function tableDetails(objModel: Monaco.editor.ITextModel, objTable: TableMeta, intWaitMs = HOVER_WAIT_MS): Promise<Map<string, ColumnDetail> | null> {
   const objPending = pendingDetails(objModel, objTable);
   if (!objPending) return null;
   return Promise.race([objPending, new Promise<null>(fnResolve => setTimeout(() => fnResolve(null), intWaitMs))]);
@@ -92,8 +96,30 @@ function pendingDetails(objModel: Monaco.editor.ITextModel, objTable: TableMeta)
       return dicResult;
     }, () => null);
     dicCache.set(strKey, objPending);
+    // A failed read (connection down, timeout) is tried again later, not remembered for the whole session.
+    const dicOwner = dicCache;
+    void objPending.then(dicResult => { if (!dicResult) window.setTimeout(() => dicOwner.delete(strKey), DETAIL_RETRY_MS); });
   }
   return objPending;
+}
+
+const SHORT_TYPES: [RegExp, string][] = [
+  // PostgreSQL (lower case)
+  [/^character varying\b/, 'varchar'],
+  [/^character\b/, 'char'],
+  [/^timestamp(\(\d+\))? without time zone$/, 'timestamp$1'],
+  [/^timestamp(\(\d+\))? with time zone$/, 'timestamptz$1'],
+  [/^time(\(\d+\))? without time zone$/, 'time$1'],
+  [/^time(\(\d+\))? with time zone$/, 'timetz$1'],
+  // Oracle (upper case)
+  [/ WITH LOCAL TIME ZONE$/, ' LTZ'],
+  [/ WITH TIME ZONE$/, ' TZ'],
+];
+
+/** Long type names in a short spelling: the column lists stay narrow. */
+function shortType(strType: string) {
+  for (const [objPattern, strShort] of SHORT_TYPES) if (objPattern.test(strType)) return strType.replace(objPattern, strShort);
+  return strType;
 }
 
 /** TABLE.COLUMN (Column) / type, NOT NULL / comment. */
@@ -116,7 +142,7 @@ export async function suggestionDocs(objModel: Monaco.editor.ITextModel, objTabl
   const arrRows = objTable.columns.slice(0, MAX_HOVER_COLUMNS).map(objItem => {
     const objDetail = dicDetails?.get(objItem.name.toLowerCase());
     const strComment = objDetail?.comment.replace(/\s+/g, ' ').trim() ?? '';
-    return `| ${objDetail?.primary ? '**' + objItem.name + '**' : objItem.name} | \`${objDetail?.type || objItem.dataType || '?'}\``
+    return `| ${objDetail?.primary ? '**' + objItem.name + '**' : objItem.name} | \`${shortType(objDetail?.type || objItem.dataType || '?')}\``
       + `${objDetail?.primary ? ' *PK*' : objDetail?.notNull ? ' *NOT NULL*' : ''}`
       + `${strComment ? ' ' + escapeMarkdown(strComment.length > 90 ? strComment.slice(0, 89) + '…' : strComment) : ''} |`;
   });
@@ -127,8 +153,9 @@ export async function suggestionDocs(objModel: Monaco.editor.ITextModel, objTabl
   ].join('\n\n');
 }
 
-// Hover and pane scroll: every column of a normal table shows, the cap only guards against huge ones.
-const MAX_HOVER_COLUMNS = 200;
+// Hover and pane scroll, and a markdown row cannot be a button: every column shows, so "… n more" never appears
+// (Oracle allows 1000 columns a table, PostgreSQL 1600).
+const MAX_HOVER_COLUMNS = 1600;
 const SUGGEST_WAIT_MS = 400;
 const ROUTINE_TYPES = ['FUNCTION', 'PROCEDURE'];
 
@@ -286,7 +313,7 @@ async function routineSignature(objModel: Monaco.editor.ITextModel, objRoutine: 
     : { label: `${strTitle}(…)`, parameters: [], doc: strDoc };
 }
 
-/** Title + one row per column: name, full type, NOT NULL, key, comment (the last three once the Columns grid answered). */
+/** Title + one row per column: name, type with its key / NOT NULL mark, comment (a column only when some column has one). */
 async function tableMarkdown(objModel: Monaco.editor.ITextModel, objTable: TableMeta) {
   const strTitle = `**${objTable.schema}.${objTable.name}** — ${objTable.type.toLowerCase()}, ${objTable.columns.length} columns`;
   const dicDetails = await tableDetails(objModel, objTable);
@@ -294,19 +321,22 @@ async function tableMarkdown(objModel: Monaco.editor.ITextModel, objTable: Table
   const strMore = objTable.columns.length > MAX_HOVER_COLUMNS ? `*… ${objTable.columns.length - MAX_HOVER_COLUMNS} more*` : '';
   // A markdown table: index.css gives the hover its look (.monaco-hover).
   if (!dicDetails) {
-    const arrRows = arrShown.map(objColumn => `| ${objColumn.name} | \`${objColumn.dataType || '?'}\` |`);
+    const arrRows = arrShown.map(objColumn => `| ${objColumn.name} | \`${shortType(objColumn.dataType || '?')}\` |`);
     if (strMore) arrRows.push(`| ${strMore} | |`);
     return [strTitle, ['| Column | Type |', '|---|---|', ...arrRows].join('\n')];
   }
+  // The card is as wide as its rows need: no Comment column without comments, long ones wrap (index.css).
+  const boolComments = arrShown.some(objColumn => dicDetails.get(objColumn.name.toLowerCase())?.comment.trim());
   const arrRows = arrShown.map(objColumn => {
     const objDetail = dicDetails.get(objColumn.name.toLowerCase());
     const strComment = objDetail?.comment.replace(/\s+/g, ' ').trim() ?? '';
-    return `| ${objDetail?.primary ? '**' + objColumn.name + '**' : objColumn.name} | \`${objDetail?.type || objColumn.dataType || '?'}\` `
-      + `| ${objDetail?.primary ? 'PK' : objDetail?.notNull ? 'NOT NULL' : ''} `
-      + `| ${escapeMarkdown(strComment.length > 70 ? strComment.slice(0, 69) + '…' : strComment)} |`;
+    return `| ${objDetail?.primary ? '**' + objColumn.name + '**' : objColumn.name} `
+      + `| \`${shortType(objDetail?.type || objColumn.dataType || '?')}\`${objDetail?.primary ? ' *PK*' : objDetail?.notNull ? ' *NOT NULL*' : ''} `
+      + (boolComments ? `| ${escapeMarkdown(strComment.length > 240 ? strComment.slice(0, 239) + '…' : strComment)} |` : '|');
   });
-  if (strMore) arrRows.push(`| ${strMore} | | | |`);
-  return [strTitle, commentLine(dicDetails) + ['| Column | Type | Null | Comment |', '|---|---|---|---|', ...arrRows].join('\n')];
+  if (strMore) arrRows.push(boolComments ? `| ${strMore} | | |` : `| ${strMore} | |`);
+  const arrHead = boolComments ? ['| Column | Type | Comment |', '|---|---|---|'] : ['| Column | Type |', '|---|---|'];
+  return [strTitle, commentLine(dicDetails) + [...arrHead, ...arrRows].join('\n')];
 }
 
 /** The call the cursor is inside: its name (lower case, maybe schema-qualified) and the argument index. */

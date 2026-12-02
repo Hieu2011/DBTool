@@ -72,6 +72,38 @@ monaco.languages.setMonarchTokensProvider('redis', {
   },
 });
 
+// SQL: a name written right before `(` is a function call and gets its own color (token `predefined`).
+// The stock grammars only know a fixed list of functions (none of Oracle's, no user functions).
+const DATA_TYPES = ['varchar', 'varchar2', 'nvarchar', 'nvarchar2', 'char', 'nchar', 'character', 'number', 'numeric', 'decimal',
+  'float', 'raw', 'timestamp', 'time', 'interval', 'bit', 'varbit'];
+/** Pseudo-columns and functions written without parentheses: same color as a call. */
+const BARE_FUNCTIONS = ['ROWNUM', 'ROWID', 'SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'CURRENT_USER',
+  'NEXTVAL', 'CURRVAL'];
+function withFunctionCalls(objLanguage: monaco.languages.IMonarchLanguage): monaco.languages.IMonarchLanguage {
+  const arrRoot = [...objLanguage.tokenizer.root];
+  const intWord = arrRoot.findIndex(objRule => Array.isArray(objRule) && objRule[0] instanceof RegExp && objRule[0].source.startsWith('[\\w@#$]+'));
+  arrRoot.splice(intWord < 0 ? 0 : intWord, 0,
+    // INSERT INTO t(a, b) / CREATE TABLE t(...): a table, not a call.
+    [/(into|table)(\s+)([a-zA-Z_][\w$#.]*)(?=\()/, ['keyword', 'white', 'identifier']],
+    [/[a-zA-Z_][\w$#]*(?=\()/, {
+    cases: {
+      '@operators': 'operator', '@builtinFunctions': 'predefined', '@keywords': 'keyword', '@dataTypes': 'identifier', '@default': 'predefined',
+    },
+  }]);  return {
+    ...objLanguage,
+    dataTypes: DATA_TYPES,
+    builtinVariables: [...(objLanguage.builtinVariables as string[] ?? []), ...BARE_FUNCTIONS],
+    tokenizer: { ...objLanguage.tokenizer, root: arrRoot },
+  };
+}
+// Registered after the stock factories (monacoContrib), so these replace them.
+monaco.languages.registerTokensProviderFactory('sql', {
+  create: async () => withFunctionCalls((await import('monaco-editor/languages/definitions/sql/sql.js')).language),
+});
+monaco.languages.registerTokensProviderFactory('pgsql', {
+  create: async () => withFunctionCalls((await import('monaco-editor/languages/definitions/pgsql/pgsql.js')).language),
+});
+
 const objBase = {
   light: { bg: '#FBFCFD', fg: '#1C232E', line: '#EEF1F5', select: '#CFE0F5', gutter: '#8A93A1' },
   dark: { bg: '#161B22', fg: '#D8DEE7', line: '#1D232C', select: '#264B73', gutter: '#5D6775' },
@@ -85,6 +117,8 @@ monaco.editor.defineTheme('dbstudio-light', {
     { token: 'string', foreground: '8A4B08' },
     { token: 'string.sql', foreground: '8A4B08' }, // the base theme paints SQL strings pure red
     { token: 'number', foreground: '0E7C66' },
+    { token: 'predefined', foreground: 'A3278F' }, // function calls
+    { token: 'predefined.sql', foreground: 'A3278F' },
     { token: 'comment', foreground: '7A8594', fontStyle: 'italic' },
   ],
   colors: {
@@ -104,6 +138,8 @@ monaco.editor.defineTheme('dbstudio-dark', {
     { token: 'string', foreground: 'E3B072' },
     { token: 'string.sql', foreground: 'E3B072' }, // the base theme paints SQL strings pure red
     { token: 'number', foreground: '6FD0B5' },
+    { token: 'predefined', foreground: 'E79AD3' }, // function calls
+    { token: 'predefined.sql', foreground: 'E79AD3' },
     { token: 'comment', foreground: '6B7584', fontStyle: 'italic' },
   ],
   colors: {

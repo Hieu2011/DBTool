@@ -29,6 +29,16 @@ const KEYWORDS = [
   'COALESCE', 'NVL', 'CAST', 'TO_CHAR', 'TO_DATE', 'NOW()', 'SYSDATE',
 ];
 
+/** Not Oracle 11g syntax: never offered in an Oracle editor. */
+const NOT_ORACLE = new Set(['ILIKE', 'LIMIT', 'OFFSET', 'FETCH FIRST', 'ROWS ONLY', 'NOW()']);
+/** Oracle's own pseudo-columns, clauses and functions (11g). */
+const ORACLE_KEYWORDS = [
+  ...KEYWORDS.filter(strWord => !NOT_ORACLE.has(strWord)),
+  'ROWNUM', 'ROWID', 'SYSTIMESTAMP', 'DUAL', 'MINUS', 'INTERSECT', 'CONNECT BY', 'START WITH', 'PRIOR', 'LEVEL',
+  'MERGE INTO', 'DECODE', 'NVL2', 'TRUNC', 'TO_NUMBER', 'TO_TIMESTAMP', 'SUBSTR', 'INSTR', 'ADD_MONTHS', 'LISTAGG',
+  'ROW_NUMBER() OVER', 'PARTITION BY', 'FOR UPDATE',
+];
+
 /** Words that can follow a table name but are not aliases. */
 const NOT_ALIAS = new Set([
   'where', 'join', 'inner', 'left', 'right', 'full', 'cross', 'on', 'using', 'group', 'order', 'having',
@@ -260,7 +270,8 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
       const objKind = objMonaco.languages.CompletionItemKind;
       // Keywords in the case each database's own style uses: lower for PostgreSQL, upper for Oracle.
       const boolLower = dialectOf(objModel) === 'pgsql';
-      const keywordItems = (arrWords: string[] = KEYWORDS) => arrWords.map(strWord => (boolLower ? strWord.toLowerCase() : strWord.toUpperCase())).map(strKeyword => ({
+      const arrFixed = boolLower ? KEYWORDS : ORACLE_KEYWORDS;
+      const keywordItems = (arrWords: string[] = arrFixed) => arrWords.map(strWord => (boolLower ? strWord.toLowerCase() : strWord.toUpperCase())).map(strKeyword => ({
         label: strKeyword, kind: objKind.Keyword, insertText: strKeyword, range: objRange, sortText: '3' + strKeyword,
       }));
       // The user's snippets, offered by prefix wherever a statement can start or continue.
@@ -543,7 +554,7 @@ export function registerSqlCompletion(objMonaco: typeof Monaco) {
         if (boolTables) arrItems.push(...objMeta.tables.map(objItem => tableItem(objItem)), ...schemaItems());
         if (boolRoutines) arrItems.push(...routineItems(hsContexts.has('procedure') ? ['PROCEDURE'] : ['PROCEDURE', 'FUNCTION']));
         // The generic grammar (Oracle) knows few keywords: keep the fixed list there.
-        const arrKeywords = strDialect === 'pgsql' && objAnalysis.keywords.length > 0 ? objAnalysis.keywords : KEYWORDS;
+        const arrKeywords = strDialect === 'pgsql' && objAnalysis.keywords.length > 0 ? objAnalysis.keywords : arrFixed;
         // After FROM / JOIN only names fit; snippets and keywords would bury them.
         if (!boolTables || boolColumns) arrItems.unshift(...snippetItems());
         if (!boolTables || boolColumns || arrItems.length === 0) arrItems.push(...keywordItems(arrKeywords));
