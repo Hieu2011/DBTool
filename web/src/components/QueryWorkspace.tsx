@@ -6,6 +6,7 @@ import { showToast } from '../toast';
 import { metadataFor, registerSqlCompletion, schemaLoaderFor } from '../sql/completion';
 import { dialectOf, editorLanguage, hasTransactions, isSqlKind } from '../sql/dialect';
 import { registerRedisCompletion } from '../sql/redisCompletion';
+import { attachAutoSemicolon } from '../sql/autoSemicolon';
 import { attachFoldCursor, foldByStatement, registerSqlFolding } from '../sql/folding';
 import { registerMongoCompletion } from '../sql/mongoCompletion';
 import { columnDetailsFor, registerSqlHover, routinesFor } from '../sql/hover';
@@ -267,6 +268,7 @@ export function QueryWorkspace({
     // Alt + click adds a cursor where it lands (Alt + drag stays the column block).
     const fnForgetAltClick = attachAltClickCursor(objEditor, refHost.current!);
     const fnForgetFoldCursor = attachFoldCursor(objEditor);
+    const fnForgetSemicolon = attachAutoSemicolon(objEditor);
     // Alt+Z is Monaco's own toggle, but for one editor only: here it switches every tab and is remembered.
     objEditor.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.KeyZ, () => refOnToggleWordWrap.current());
     objEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => refRun.current(false));
@@ -349,6 +351,7 @@ export function QueryWorkspace({
       fnForgetLoader();
       fnForgetAltClick();
       fnForgetFoldCursor();
+      fnForgetSemicolon();
       objEditor.dispose();
       objModel.dispose();
     };

@@ -175,6 +175,25 @@ function foldsOf(objModel: Monaco.editor.ITextModel) {
   return mergeFolds(arrStatements, indentFolds(strSql, objModel.getOptions().tabSize), boolSql ? queryFolds(strSql) : []);
 }
 
+/** Where a semicolon belongs when the folded group is a SELECT / WITH query that has none: after its last code. Null otherwise. */
+function semicolonSpot(objModel: Monaco.editor.ITextModel, objFold: Fold): { lineNumber: number; column: number } | null {
+  const strLanguage = objModel.getLanguageId();
+  if (strLanguage !== 'pgsql' && strLanguage !== 'sql') return null;
+  const strSql = objModel.getValue();
+  const objStatement = splitStatements(strSql, strLanguage === 'pgsql' ? 'pgsql' : 'oracle')
+    .find(objItem => objModel.getPositionAt(objItem.start).lineNumber === objFold.start);
+  if (!objStatement || !/^(select|with)\b/i.test(strSql.slice(objStatement.start))) return null;
+  const objEnd = objModel.getPositionAt(objStatement.end);
+  if (objEnd.lineNumber <= objFold.end) {
+    const strLast = strSql[objStatement.stop - 1];
+    const boolTerminated = objStatement.stop > objStatement.end && (strLast === ';' || strLast === '/');
+    return boolTerminated || objEnd.lineNumber < objFold.end ? null : { lineNumber: objEnd.lineNumber, column: objEnd.column };
+  }
+  // Several queries with nothing between them: the group is the first one and ends before the next.
+  const strLine = objModel.getLineContent(objFold.end).replace(/\s*--.*$/, '').trimEnd();
+  return strLine && !strLine.endsWith(';') ? { lineNumber: objFold.end, column: strLine.length + 1 } : null;
+}
+
 /**
  * Folding a group with its arrow puts the caret after the dots of the folded line; typing there
  * continues at the real end of the group (which opens it), not at the end of its first line.
@@ -224,12 +243,19 @@ export function attachFoldCursor(objEditor: Monaco.editor.IStandaloneCodeEditor)
     const boolLast = objFold.end === objModel.getLineCount();
     const intColumn = boolLast ? objModel.getLineMaxColumn(objFold.end) : 1;
     const intLine = boolLast ? objFold.end : objFold.end + 1;
+    const at = (intAtLine: number, intAtColumn: number) => ({ startLineNumber: intAtLine, startColumn: intAtColumn, endLineNumber: intAtLine, endColumn: intAtColumn });
+    // A finished query that was left without its semicolon gets one (anh, 2026-12-02).
+    const objSpot = semicolonSpot(objModel, objFold);
+    const boolSameSpot = !!objSpot && objSpot.lineNumber === intLine && objSpot.column === intColumn;
     objEditor.pushUndoStop();
-    objEditor.executeEdits('dbstudio.fold', [{ range: { startLineNumber: intLine, startColumn: intColumn, endLineNumber: intLine, endColumn: intColumn }, text: objModel.getEOL() }]);
+    objEditor.executeEdits('dbstudio.fold', [
+      ...(objSpot && !boolSameSpot ? [{ range: at(objSpot.lineNumber, objSpot.column), text: ';' }] : []),
+      { range: at(intLine, intColumn), text: (boolSameSpot ? ';' : '') + objModel.getEOL() },
+    ]);
     objEditor.setPosition({ lineNumber: objFold.end + 1, column: 1 });
     objEditor.pushUndoStop();
-    // At the end of the file the edit touches the hidden last line and Monaco opens the group: fold it again.
-    if (boolLast) window.setTimeout(() => objEditor.trigger('dbstudio.fold', 'editor.fold', { selectionLines: [objFold.start - 1] }), 300);
+    // An edit on the hidden last line (end of the file, or the added semicolon) makes Monaco open the group: fold it again.
+    if (boolLast || objSpot) window.setTimeout(() => objEditor.trigger('dbstudio.fold', 'editor.fold', { selectionLines: [objFold.start - 1] }), 300);
     return true;
   };
   const arrSubs = [

@@ -3,6 +3,11 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.16 — 2026-12-02
+
+- Enter ở cuối câu SELECT đã viết xong mà chưa có dấu ; thì tự thêm ; cho câu đó; gõ tiếp WHERE / AND / ORDER… ở dòng dưới thì dấu ; tự gỡ, Ctrl+Z cũng gỡ được
+- Gập dòng: Enter sau dấu ⋯ của câu SELECT đang gập cũng tự thêm dấu ; còn thiếu, nhóm vẫn gập
+
 ## 1.1.15 — 2026-12-02
 
 - Gập dòng: bấm gập ở dòng SELECT là đóng cả câu query đó (kể cả subquery và các câu viết liền không có dấu ;)
