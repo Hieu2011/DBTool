@@ -1,6 +1,6 @@
 import type {
   Connection, ConnectionInput, DbObjectInfo, ExportResult, HistoryEntry, ObjectDetail, QueryError, QueryResult, RoutineArgument, RoutineInfo,
-  RedisDatabaseInfo, RedisKeyPage, ResultOrigin, RoutineResult, SchemaMetadata, Snippet, UpdateConfig, UpdateInfo, Workspace,
+  FolderLayout, RedisDatabaseInfo, RedisKeyPage, ResultOrigin, RoutineResult, SchemaMetadata, Snippet, UpdateConfig, UpdateInfo, Workspace,
 } from './types';
 
 declare global {
@@ -217,6 +217,10 @@ export const api = {
     if (window.__DBSTUDIO_TOKEN__) objRequest.setRequestHeader('X-DbStudio-Token', window.__DBSTUDIO_TOKEN__);
     objRequest.send(JSON.stringify(objWorkspace));
   },
+
+  connectionFolders: () => request<FolderLayout>('/connection-folders'),
+  /** Replaces the whole layout; resolves to the layout as stored. */
+  saveConnectionFolders: (objLayout: FolderLayout) => request<FolderLayout>('/connection-folders', { method: 'PUT', body: JSON.stringify(objLayout) }),
 
   snippets: () => request<Snippet[]>('/snippets'),
   /** Replaces the whole list; resolves to the list as stored. */

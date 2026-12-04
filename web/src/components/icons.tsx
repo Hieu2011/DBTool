@@ -36,6 +36,7 @@ export const IconRedo = icon(<path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h5" />
 export const IconPlug = icon(<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />);
 export const IconUnplug = icon(<path d="M9 3v3M15 3v5M18 8v3a6 6 0 0 1-.6 2.6M14.6 16.4A6 6 0 0 1 6 11V8h1M12 17v4M4 4l16 16" />);
 export const IconRefresh = icon(<path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.3 4.3L20 15.5M20 20v-4.5h-4.5" />);
+export const IconFolderPlus = icon(<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 11.5v5M9.5 14h5" />);
 export const IconPlus = icon(<path d="M12 5v14M5 12h14" />);
 export const IconClose = icon(<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />);
 export const IconEye = icon(<><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>);

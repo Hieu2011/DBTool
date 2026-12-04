@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import type { Connection, DbObjectInfo, SchemaMetadata, Workspace } from './types';
 import { ConnectionList } from './components/ConnectionList';
+import { useConnectionFolders } from './useConnectionFolders';
 import { Toaster } from './components/Toaster';
 import { ConnectionDialog, type DialogState } from './components/ConnectionDialog';
 import { FORMAT_ACTION, QueryWorkspace, type EditorHandle, type SessionState } from './components/QueryWorkspace';
@@ -46,6 +47,7 @@ const sameObject =(objLeft: DbObjectInfo, objRight: DbObjectInfo) =>
 
 export default function App() {
   const [arrConnections, setArrConnections] = useState<Connection[]>([]);
+  const [objFolders, setObjFolders] = useConnectionFolders();
   const [arrTabs, setArrTabs] = useState<AppTab[]>([]);
   const [strActiveTabId, setStrActiveTabId] = useState<string | null>(null);
   const [dicMetadata, setDicMetadata] = useState<Record<string, SchemaMetadata | undefined>>({});
@@ -597,6 +599,8 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
       <ConnectionList
         arrConnections={arrConnections}
+        objFolders={objFolders}
+        onFolders={setObjFolders}
         strActiveId={objActiveTab?.connectionId ?? strSelectedId}
         onSelect={setStrSelectedId}
         hsOpenIds={new Set(arrTabs.map(objTab => objTab.connectionId))}

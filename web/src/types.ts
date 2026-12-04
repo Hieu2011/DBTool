@@ -48,6 +48,11 @@ export interface HistoryEntry {
   id: string; connectionId: string; sql: string; at: string; elapsedMs: number; rows?: number | null; error?: string | null;
 }
 
+/** A sidebar folder that groups connections (nests through parentId). */
+export interface ConnectionFolder { id: string; name: string; parentId: string | null; expanded: boolean }
+/** Folders + the folder of each connection (no entry = top level). */
+export interface FolderLayout { folders: ConnectionFolder[]; assignments: Record<string, string> }
+
 /** SQL inserted by typing its prefix. body uses snippet syntax: $1, ${1:name}, $0. */
 export interface Snippet { id: string; name: string; prefix: string; body: string }
 

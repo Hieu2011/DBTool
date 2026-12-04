@@ -3,6 +3,12 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.17 — 2026-12-04
+
+- Danh sách connection: tạo thư mục để gom connection (chuột phải → thư mục mới), lồng được nhiều cấp
+- Kéo thả connection hoặc thư mục vào thư mục khác (hoặc ra cấp ngoài cùng), cũng chuyển được qua menu chuột phải
+- Đổi tên, xoá thư mục (connection bên trong chuyển lên một cấp, không bị xoá); trạng thái mở / đóng thư mục được nhớ lại
+
 ## 1.1.16 — 2026-12-02
 
 - Enter ở cuối câu SELECT đã viết xong mà chưa có dấu ; thì tự thêm ; cho câu đó; gõ tiếp WHERE / AND / ORDER… ở dòng dưới thì dấu ; tự gỡ, Ctrl+Z cũng gỡ được

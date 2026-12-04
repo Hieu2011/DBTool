@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Connection } from '../types';
+import type { Connection, ConnectionFolder, FolderLayout } from '../types';
+import { addFolder, chainOf, countIn, deleteFolder, folderOf, isInside, moveConnection, moveFolder, pathOf, renameFolder, setExpanded } from '../folders';
 import { KIND_LABEL } from '../types';
 import { envVar } from '../envColor';
-import { IconChevronDown, IconChevronRight, IconClose, IconPencil, IconPlus, IconRefresh, IconTrash, KindIcon } from './icons';
+import { IconChevronDown, IconChevronRight, IconClose, IconFolder, IconFolderPlus, IconPencil, IconPlus, IconRefresh, IconTrash, KindIcon } from './icons';
 import type { TreeStatus } from './useOuterScroll';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 
@@ -18,6 +19,9 @@ const STATUS_LABEL: Record<TreeStatus, string> = { idle: 'Not connected', loadin
 
 interface Props {
   arrConnections: Connection[];
+  /** Folders that group the connections (kept on the server). */
+  objFolders: FolderLayout;
+  onFolders: (objLayout: FolderLayout) => void;
   strActiveId: string | null;
   /** Connections that have at least one tab open. */
   hsOpenIds: Set<string>;
@@ -44,6 +48,8 @@ interface Props {
   renderTree: (objConnection: Connection, boolActive: boolean, objControl: TreeControl) => React.ReactNode;
 }
 
+const DRAG_TYPE = 'text/dbstudio-item';
+
 const without = (hsSet: Set<string>, strId: string) => { const hsNext = new Set(hsSet); hsNext.delete(strId); return hsNext; };
 
 /**
@@ -51,7 +57,7 @@ const without = (hsSet: Set<string>, strId: string) => { const hsNext = new Set(
  * list scrolls as one (the trees virtualize their rows against this scroller, see useOuterScroll).
  */
 export function ConnectionList({
-  arrConnections, strActiveId, hsOpenIds, strError, onOpen, onSelect, onNew, onEdit, onDelete, onNewTab, onDisconnect, onTreeConnected, intWidth, boolHidden, objLink, dicTabStatus, renderTree,
+  arrConnections, objFolders, onFolders, strActiveId, hsOpenIds, strError, onOpen, onSelect, onNew, onEdit, onDelete, onNewTab, onDisconnect, onTreeConnected, intWidth, boolHidden, objLink, dicTabStatus, renderTree,
 }: Props) {
   const [hsExpanded, setHsExpanded] = useState<Set<string>>(new Set());
   // A tree stays mounted once shown: collapsing a connection must not drop what it loaded.
@@ -70,7 +76,11 @@ export function ConnectionList({
     refTreeStatus.current = dicStatus;
   }, [dicStatus]);
   const retry = (strId: string) => setDicRefresh(dicPrev => ({ ...dicPrev, [strId]: (dicPrev[strId] ?? 0) + 1 }));
-  const [objMenu, setObjMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [objMenu, setObjMenu] = useState<{ x: number; y: number; id: string; folder: boolean } | null>(null);
+  // Folder being renamed (a new folder starts this way) and the drop target while dragging ('root' = top level).
+  const [objEdit, setObjEdit] = useState<{ id: string; name: string } | null>(null);
+  const [strDrop, setStrDrop] = useState<string | null>(null);
+  const refDrag = useRef<{ kind: 'conn' | 'folder'; id: string } | null>(null);
   const objFailed = objFailure ? arrConnections.find(objItem => objItem.id === objFailure.id) : undefined;
 
   useEffect(() => {
@@ -105,6 +115,61 @@ export function ConnectionList({
     setDicStatus(dicPrev => ({ ...dicPrev, [strId]: 'idle' }));
   }, [objLink]);
 
+  const arrConnectionIds = arrConnections.map(objItem => objItem.id);
+  const createFolder = (strParentId: string | null, strMoveId?: string) => {
+    const objAdded = addFolder(objFolders, 'New folder', strParentId);
+    onFolders(strMoveId ? moveConnection(objAdded.objLayout, strMoveId, objAdded.strId) : objAdded.objLayout);
+    setObjEdit({ id: objAdded.strId, name: 'New folder' });
+  };
+  const commitEdit = () => {
+    if (!objEdit) return;
+    const strName = objEdit.name.trim();
+    if (strName) onFolders(renameFolder(objFolders, objEdit.id, strName.slice(0, 100)));
+    setObjEdit(null);
+  };
+  const removeFolder = (objFolder: ConnectionFolder) => {
+    const intIn = countIn(objFolders, objFolder.id, arrConnectionIds);
+    const strNote = intIn ? `\n\nThe ${intIn} connection(s) inside move up one level; none is deleted.` : '';
+    if (window.confirm(`Delete folder "${objFolder.name}"?${strNote}`)) onFolders(deleteFolder(objFolders, objFolder.id));
+  };
+  /** Menu entries that move something into a folder (or out to the top level). */
+  const moveEntries = (strCurrent: string | null, fnMove: (strFolderId: string | null) => void, strSkipId?: string): MenuItem[] => [
+    { label: 'Top level', disabled: strCurrent === null, onSelect: () => fnMove(null) },
+    ...objFolders.folders.filter(objItem => !strSkipId || !isInside(objFolders, objItem.id, strSkipId))
+      .map((objItem): MenuItem => ({ label: pathOf(objFolders, objItem.id), disabled: strCurrent === objItem.id, onSelect: () => fnMove(objItem.id) })),
+  ];
+
+  const startDrag = (objEvent: React.DragEvent, strKind: 'conn' | 'folder', strId: string) => {
+    objEvent.stopPropagation();
+    objEvent.dataTransfer.setData(DRAG_TYPE, strId);
+    objEvent.dataTransfer.effectAllowed = 'move';
+    refDrag.current = { kind: strKind, id: strId };
+  };
+  const endDrag = () => { refDrag.current = null; setStrDrop(null); };
+  /** Drop on a folder (null = top level). */
+  const dropOn = (strFolderId: string | null) => {
+    const objDrag = refDrag.current;
+    endDrag();
+    if (!objDrag) return;
+    onFolders(objDrag.kind === 'conn' ? moveConnection(objFolders, objDrag.id, strFolderId) : moveFolder(objFolders, objDrag.id, strFolderId));
+  };
+  /** A folder takes the drag unless it is the dragged folder or sits under it. */
+  const canDrop = (strFolderId: string) => !!refDrag.current && (refDrag.current.kind === 'conn' || !isInside(objFolders, strFolderId, refDrag.current.id));
+
+  /** Right-click on a folder row. */
+  const folderMenuItems = (strId: string): MenuItem[] => {
+    const objFolder = objFolders.folders.find(objItem => objItem.id === strId);
+    if (!objFolder) return [];
+    return [
+      { kind: 'header', label: objFolder.name },
+      { label: 'New subfolder', icon: <IconFolderPlus intSize={14} />, onSelect: () => createFolder(strId) },
+      { label: 'Rename', icon: <IconPencil intSize={14} />, onSelect: () => setObjEdit({ id: strId, name: objFolder.name }) },
+      { label: 'Move to folder', items: moveEntries(objFolder.parentId, strTo => onFolders(moveFolder(objFolders, strId, strTo)), strId) },
+      { kind: 'separator' },
+      { label: 'Delete folder', icon: <IconTrash intSize={14} />, danger: true, onSelect: () => removeFolder(objFolder) },
+    ];
+  };
+
   /** Right-click on a connection row. */
   const menuItems = (strId: string): MenuItem[] => {
     const objConnection = arrConnections.find(objItem => objItem.id === strId);
@@ -120,19 +185,138 @@ export function ConnectionList({
       { label: 'New SQL tab', icon: <IconPlus intSize={14} />, onSelect: () => { expand(strId); onNewTab(strId); } },
       { label: 'Refresh', icon: <IconRefresh intSize={14} />, disabled: !hsMounted.has(strId), onSelect: () => retry(strId) },
       { kind: 'separator' },
+      { label: 'Move to folder', icon: <IconFolder intSize={14} />,
+        items: [...moveEntries(folderOf(objFolders, strId), strTo => onFolders(moveConnection(objFolders, strId, strTo))),
+          { kind: 'separator' }, { label: 'New folder…', icon: <IconFolderPlus intSize={14} />, onSelect: () => createFolder(null, strId) }] },
+      { kind: 'separator' },
       { label: 'Edit connection…', icon: <IconPencil intSize={14} />, onSelect: () => onEdit(objConnection) },
       { label: 'Delete connection', icon: <IconTrash intSize={14} />, danger: true, onSelect: () => onDelete(objConnection) },
     ];
   };
 
   // The connection of the active tab opens by itself.
-  useEffect(() => { if (strActiveId) expand(strActiveId); }, [strActiveId]);
+  useEffect(() => {
+    if (!strActiveId) return;
+    expand(strActiveId);
+    // Its folders open too, or the active connection would stay hidden.
+    const arrClosed = chainOf(objFolders, folderOf(objFolders, strActiveId))
+      .filter(strFolder => !objFolders.folders.find(objItem => objItem.id === strFolder)?.expanded);
+    if (arrClosed.length) onFolders(setExpanded(objFolders, arrClosed, true));
+  }, [strActiveId]);
 
   // A deleted connection leaves no tree behind.
   useEffect(() => {
     const hsIds = new Set(arrConnections.map(objItem => objItem.id));
     setHsMounted(hsPrev => ([...hsPrev].every(strId => hsIds.has(strId)) ? hsPrev : new Set([...hsPrev].filter(strId => hsIds.has(strId)))));
   }, [arrConnections]);
+
+  const renderConnection = (objConnection: Connection) => {
+    const strId = objConnection.id;
+    const boolActive = strId === strActiveId;
+    const boolExpanded = hsExpanded.has(strId);
+    const boolOpen = hsOpenIds.has(strId);
+    const Chevron = boolExpanded ? IconChevronDown : IconChevronRight;
+    const strStatus = dicTabStatus[strId] ?? dicStatus[strId] ?? 'idle';
+    return (
+      <section key={strId} aria-label={objConnection.name}>
+        {/* h-9 = TREE_STICKY_TOP: stays on top while its own tree scrolls under it */}
+        <div
+          tabIndex={0}
+          aria-expanded={boolExpanded}
+          onClick={() => { expand(strId); onOpen(strId); }}
+          onKeyDown={objEvent => {
+            if (objEvent.target !== objEvent.currentTarget) return;
+            if (objEvent.key === 'Enter') { expand(strId); onOpen(strId); }
+            if (objEvent.key === 'ArrowRight') { expand(strId); onSelect(strId); }
+            if (objEvent.key === 'ArrowLeft') setHsExpanded(hsPrev => without(hsPrev, strId));
+          }}
+          onDoubleClick={() => onEdit(objConnection)}
+          draggable
+          onDragStart={objEvent => startDrag(objEvent, 'conn', strId)}
+          onDragEnd={endDrag}
+          onContextMenu={objEvent => { objEvent.preventDefault(); setObjMenu({ x: objEvent.clientX, y: objEvent.clientY, id: strId, folder: false }); }}
+          title={`Name: ${objConnection.name}\n${KIND_LABEL[objConnection.kind]}: ${objConnection.host}:${objConnection.port}${objConnection.database ? `/${objConnection.database}` : ''}${objConnection.username ? `\nUser: ${objConnection.username}` : ''}`}
+          className={`group sticky top-0 z-20 flex h-9 items-center gap-1.5 pl-1.5 pr-1.5 ${boolActive ? 'bg-panel' : 'bg-bg'} hover:bg-hover`}
+          style={{ boxShadow: `inset 3px 0 0 ${boolActive || objConnection.color !== 'slate' ? envVar(objConnection.color) : 'transparent'}` }}
+        >
+          <button className="icon-btn icon-btn-sm h-5 min-w-5 px-0" aria-label={boolExpanded ? 'Collapse' : 'Expand'}
+            onClick={objEvent => { objEvent.stopPropagation(); toggle(strId); }}
+            onDoubleClick={objEvent => objEvent.stopPropagation()}>
+            <Chevron intSize={14} />
+          </button>
+          <KindIcon strKind={objConnection.kind} intSize={17} boolMuted={strStatus !== 'ok'} />
+          <span className={`shrink-0 truncate ${boolOpen ? 'font-semibold' : 'font-medium'}`} style={{ maxWidth: '60%' }}>{objConnection.name}</span>
+          <span className="min-w-0 flex-1 truncate text-[11px] italic text-muted">{objConnection.host}:{objConnection.port}</span>
+          {/* Reload and Edit show on hover; Delete / Disconnect live in the right-click menu */}
+          {boolExpanded && (
+            <button className="icon-btn icon-btn-sm hidden group-hover:inline-flex group-focus-within:inline-flex" aria-label={`Refresh ${objConnection.name}`}
+              title="Connect again and reload the list" onClick={objEvent => { objEvent.stopPropagation(); retry(strId); }}>
+              <IconRefresh intSize={14} />
+            </button>
+          )}
+          <button className="icon-btn icon-btn-sm hidden group-hover:inline-flex group-focus-within:inline-flex" aria-label={`Edit ${objConnection.name}`}
+            title="Edit connection" onClick={objEvent => { objEvent.stopPropagation(); onEdit(objConnection); }}>
+            <IconPencil intSize={14} />
+          </button>
+          <span className="mx-1 h-2 w-2 shrink-0 rounded-full" title={STATUS_LABEL[strStatus]}
+            style={{ background: STATUS_COLOR[strStatus], opacity: strStatus === 'idle' ? 0.45 : 1 }} />
+        </div>
+
+        {hsMounted.has(strId) && (
+          <div className={`pl-3 ${boolExpanded ? '' : 'hidden'}`}>
+            {renderTree(objConnection, boolActive, {
+              filter: strFilter, onFilter: setStrFilter, refresh: dicRefresh[strId] ?? 0,
+              onStatus: strNext => setDicStatus(dicPrev => (dicPrev[strId] === strNext ? dicPrev : { ...dicPrev, [strId]: strNext })),
+              onError: (strMessage, boolRefresh) => setObjFailure({ id: strId, message: strMessage, refresh: boolRefresh }),
+            })}
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const renderFolder = (objFolder: ConnectionFolder): React.ReactNode => {
+    const strId = objFolder.id;
+    const arrKids = objFolders.folders.filter(objItem => objItem.parentId === strId);
+    const arrInside = arrConnections.filter(objItem => folderOf(objFolders, objItem.id) === strId);
+    const boolEditing = objEdit?.id === strId;
+    return (
+      <div key={strId}>
+        <div
+          draggable={!boolEditing}
+          onDragStart={objEvent => startDrag(objEvent, 'folder', strId)}
+          onDragEnd={endDrag}
+          onDragOver={objEvent => { if (canDrop(strId)) { objEvent.preventDefault(); objEvent.stopPropagation(); setStrDrop(strId); } }}
+          onDrop={objEvent => { if (canDrop(strId)) { objEvent.preventDefault(); objEvent.stopPropagation(); dropOn(strId); } }}
+          onClick={() => onFolders(setExpanded(objFolders, [strId], !objFolder.expanded))}
+          onDoubleClick={() => setObjEdit({ id: strId, name: objFolder.name })}
+          onContextMenu={objEvent => { objEvent.preventDefault(); setObjMenu({ x: objEvent.clientX, y: objEvent.clientY, id: strId, folder: true }); }}
+          className={`flex h-8 cursor-pointer items-center gap-1.5 pl-1.5 pr-2 hover:bg-hover ${strDrop === strId ? 'bg-hover outline outline-1 -outline-offset-1 outline-accent' : ''}`}
+        >
+          <span className="grid h-5 min-w-5 place-items-center text-muted">{objFolder.expanded ? <IconChevronDown intSize={14} /> : <IconChevronRight intSize={14} />}</span>
+          <IconFolder intSize={16} className="text-muted" />
+          {boolEditing ? (
+            <input autoFocus className="field h-6 min-w-0 flex-1 py-0" value={objEdit.name} maxLength={100} spellCheck={false}
+              onFocus={objEvent => objEvent.target.select()} onClick={objEvent => objEvent.stopPropagation()} onDoubleClick={objEvent => objEvent.stopPropagation()}
+              onChange={objEvent => setObjEdit({ id: strId, name: objEvent.target.value })} onBlur={commitEdit}
+              onKeyDown={objEvent => { if (objEvent.key === 'Enter') commitEdit(); if (objEvent.key === 'Escape') setObjEdit(null); }} />
+          ) : (
+            <>
+              <span className="min-w-0 truncate font-medium" title={objFolder.name}>{objFolder.name}</span>
+              <span className="shrink-0 text-[11px] tabular-nums text-muted">{countIn(objFolders, strId, arrConnectionIds)}</span>
+            </>
+          )}
+        </div>
+        {/* hidden, not unmounted: the object trees inside keep what they loaded */}
+        <div className={`pl-3 ${objFolder.expanded ? '' : 'hidden'}`}>
+          {arrKids.map(renderFolder)}
+          {arrInside.map(renderConnection)}
+          {arrKids.length === 0 && arrInside.length === 0 && <p className="px-3 py-1 text-[11px] italic text-muted">Empty - drag connections here</p>}
+        </div>
+      </div>
+    );
+  };
+
 
   return (
     <aside className={`shrink-0 flex-col bg-bg ${boolHidden ? 'hidden' : 'flex'}`} style={{ width: intWidth }}>
@@ -141,9 +325,14 @@ export function ConnectionList({
           Connections
           {arrConnections.length > 0 && <span className="ml-1.5 font-normal tabular-nums">{arrConnections.length}</span>}
         </h2>
-        <button className="icon-btn icon-btn-sm" onClick={onNew} aria-label="New connection" title="New connection">
-          <IconPlus />
-        </button>
+        <div className="flex items-center">
+          <button className="icon-btn icon-btn-sm" onClick={() => createFolder(null)} aria-label="New folder" title="New folder">
+            <IconFolderPlus />
+          </button>
+          <button className="icon-btn icon-btn-sm" onClick={onNew} aria-label="New connection" title="New connection">
+            <IconPlus />
+          </button>
+        </div>
       </div>
 
       <div className="relative shrink-0 px-2 pb-1.5">
@@ -157,7 +346,7 @@ export function ConnectionList({
         )}
       </div>
 
-      {objMenu && <ContextMenu intX={objMenu.x} intY={objMenu.y} arrItems={menuItems(objMenu.id)} onClose={() => setObjMenu(null)} />}
+      {objMenu && <ContextMenu intX={objMenu.x} intY={objMenu.y} arrItems={objMenu.folder ? folderMenuItems(objMenu.id) : menuItems(objMenu.id)} onClose={() => setObjMenu(null)} />}
 
       {strError && (
         <p className="m-3 rounded border border-danger/40 p-2 text-danger">
@@ -165,70 +354,13 @@ export function ConnectionList({
         </p>
       )}
 
-      <div data-tree-scroll className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+      <div data-tree-scroll className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${strDrop === 'root' ? 'bg-hover/40' : ''}`}
+        onDragOver={objEvent => { if (refDrag.current) { objEvent.preventDefault(); setStrDrop('root'); } }}
+        onDrop={objEvent => { objEvent.preventDefault(); dropOn(null); }}>
         {/* one child: the trees watch its height to know where they start */}
         <div className="pb-2">
-          {arrConnections.map(objConnection => {
-            const strId = objConnection.id;
-            const boolActive = strId === strActiveId;
-            const boolExpanded = hsExpanded.has(strId);
-            const boolOpen = hsOpenIds.has(strId);
-            const Chevron = boolExpanded ? IconChevronDown : IconChevronRight;
-            const strStatus = dicTabStatus[strId] ?? dicStatus[strId] ?? 'idle';
-            return (
-              <section key={strId} aria-label={objConnection.name}>
-                {/* h-9 = TREE_STICKY_TOP: stays on top while its own tree scrolls under it */}
-                <div
-                  tabIndex={0}
-                  aria-expanded={boolExpanded}
-                  onClick={() => { expand(strId); onOpen(strId); }}
-                  onKeyDown={objEvent => {
-                    if (objEvent.target !== objEvent.currentTarget) return;
-                    if (objEvent.key === 'Enter') { expand(strId); onOpen(strId); }
-                    if (objEvent.key === 'ArrowRight') { expand(strId); onSelect(strId); }
-                    if (objEvent.key === 'ArrowLeft') setHsExpanded(hsPrev => without(hsPrev, strId));
-                  }}
-                  onDoubleClick={() => onEdit(objConnection)}
-                  onContextMenu={objEvent => { objEvent.preventDefault(); setObjMenu({ x: objEvent.clientX, y: objEvent.clientY, id: strId }); }}
-                  title={`Name: ${objConnection.name}\n${KIND_LABEL[objConnection.kind]}: ${objConnection.host}:${objConnection.port}${objConnection.database ? `/${objConnection.database}` : ''}${objConnection.username ? `\nUser: ${objConnection.username}` : ''}`}
-                  className={`group sticky top-0 z-20 flex h-9 items-center gap-1.5 pl-1.5 pr-1.5 ${boolActive ? 'bg-panel' : 'bg-bg'} hover:bg-hover`}
-                  style={{ boxShadow: `inset 3px 0 0 ${boolActive || objConnection.color !== 'slate' ? envVar(objConnection.color) : 'transparent'}` }}
-                >
-                  <button className="icon-btn icon-btn-sm h-5 min-w-5 px-0" aria-label={boolExpanded ? 'Collapse' : 'Expand'}
-                    onClick={objEvent => { objEvent.stopPropagation(); toggle(strId); }}
-                    onDoubleClick={objEvent => objEvent.stopPropagation()}>
-                    <Chevron intSize={14} />
-                  </button>
-                  <KindIcon strKind={objConnection.kind} intSize={17} boolMuted={strStatus !== 'ok'} />
-                  <span className={`shrink-0 truncate ${boolOpen ? 'font-semibold' : 'font-medium'}`} style={{ maxWidth: '60%' }}>{objConnection.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-[11px] italic text-muted">{objConnection.host}:{objConnection.port}</span>
-                  {/* Reload and Edit show on hover; Delete / Disconnect live in the right-click menu */}
-                  {boolExpanded && (
-                    <button className="icon-btn icon-btn-sm hidden group-hover:inline-flex group-focus-within:inline-flex" aria-label={`Refresh ${objConnection.name}`}
-                      title="Connect again and reload the list" onClick={objEvent => { objEvent.stopPropagation(); retry(strId); }}>
-                      <IconRefresh intSize={14} />
-                    </button>
-                  )}
-                  <button className="icon-btn icon-btn-sm hidden group-hover:inline-flex group-focus-within:inline-flex" aria-label={`Edit ${objConnection.name}`}
-                    title="Edit connection" onClick={objEvent => { objEvent.stopPropagation(); onEdit(objConnection); }}>
-                    <IconPencil intSize={14} />
-                  </button>
-                  <span className="mx-1 h-2 w-2 shrink-0 rounded-full" title={STATUS_LABEL[strStatus]}
-                    style={{ background: STATUS_COLOR[strStatus], opacity: strStatus === 'idle' ? 0.45 : 1 }} />
-                </div>
-
-                {hsMounted.has(strId) && (
-                  <div className={`pl-3 ${boolExpanded ? '' : 'hidden'}`}>
-                    {renderTree(objConnection, boolActive, {
-                      filter: strFilter, onFilter: setStrFilter, refresh: dicRefresh[strId] ?? 0,
-                      onStatus: strNext => setDicStatus(dicPrev => (dicPrev[strId] === strNext ? dicPrev : { ...dicPrev, [strId]: strNext })),
-                      onError: (strMessage, boolRefresh) => setObjFailure({ id: strId, message: strMessage, refresh: boolRefresh }),
-                    })}
-                  </div>
-                )}
-              </section>
-            );
-          })}
+          {objFolders.folders.filter(objItem => !objFolders.folders.some(objUp => objUp.id === objItem.parentId)).map(objItem => renderFolder(objItem))}
+          {arrConnections.filter(objItem => folderOf(objFolders, objItem.id) === null).map(renderConnection)}
           {arrConnections.length === 0 && !strError && (
             <p className="px-3 py-4 text-muted">No connections yet. Add one to get started.</p>
           )}

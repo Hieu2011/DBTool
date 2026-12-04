@@ -34,13 +34,14 @@ internal static class DbStudioApi
         });
 
         objApi.MapDelete("/connections/{guidId:guid}", async (Guid guidId, IConnectionStore objStore, MetadataCache objCache,
-            SessionRegistry objSessions, DiagramLayoutStore objLayouts, HistoryStore objHistory) =>
+            SessionRegistry objSessions, DiagramLayoutStore objLayouts, HistoryStore objHistory, FolderStore objFolders) =>
         {
             objCache.Invalidate(guidId);
             await objSessions.CloseByConnectionAsync(guidId);
             if (!objStore.Delete(guidId)) return Results.NotFound();
             objLayouts.RemoveConnection(guidId);
             objHistory.RemoveConnection(guidId);
+            objFolders.RemoveConnection(guidId);
             return Results.NoContent();
         });
 
@@ -107,6 +108,19 @@ internal static class DbStudioApi
             if (objStore.Get(guidId) is not { Kind: DbKind.Redis } objProfile) return Results.NotFound();
             try { return Results.Ok(await objRedis.ScanKeysAsync(objProfile, intDatabase ?? 0, strPattern, strCursor, objCancelToken)); }
             catch (Exception objEx) { return Results.BadRequest(objRedis.DescribeError(objEx)); }
+        });
+
+        // ---------- connection folders ----------
+        objApi.MapGet("/connection-folders", (FolderStore objFolders) => objFolders.Get());
+
+        // Replaces the whole layout; answers with it as stored.
+        objApi.MapPut("/connection-folders", (FolderLayout objLayout, FolderStore objFolders) =>
+        {
+            try { return Results.Ok(objFolders.Save(objLayout)); }
+            catch (Exception objEx) when (objEx is ArgumentException or IOException or UnauthorizedAccessException)
+            {
+                return Results.BadRequest(new QueryError(objEx.Message));
+            }
         });
 
         // ---------- snippets ----------
