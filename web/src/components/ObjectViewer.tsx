@@ -23,6 +23,7 @@ import { TableEditor } from './TableEditor';
 import { TableImport } from './TableImport';
 import { CollectionImport } from './CollectionImport';
 import { RedisValueEditor } from './RedisValueEditor';
+import { Busy } from './Busy';
 
 interface Props {
   objConnection: Connection;
@@ -603,7 +604,7 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
         </div>
       </div>
 
-      {objState.status === 'loading' && <p className="p-4 text-muted">Loading…</p>}
+      {objState.status === 'loading' && <Busy strText="Loading…" />}
       {objState.status === 'error' && (
         <p className="whitespace-pre-wrap p-4 font-mono text-xs text-danger" style={{ userSelect: 'text' }}>{objState.message}</p>
       )}
@@ -718,9 +719,11 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
                       onChange={strValue => { setObjSaveError(null); setStrDraft(unixEol(strValue) === unixEol(objDetail.ddl ?? '') ? null : strValue); }} onSave={saveSource} />
                   )
                   : (
-                    <p className="whitespace-pre-wrap p-4 text-muted" style={{ userSelect: 'text' }}>
-                      {boolPartial ? 'Loading…' : objDetail.ddlError ?? 'No source is available for this object.'}
-                    </p>
+                    boolPartial ? <Busy strText="Loading…" /> : (
+                      <p className="whitespace-pre-wrap p-4 text-muted" style={{ userSelect: 'text' }}>
+                        {objDetail.ddlError ?? 'No source is available for this object.'}
+                      </p>
+                    )
                   ))}
                 {strShown === DIAGRAM_TAB && boolRoutine && (
                   <RoutineDiagram objConnection={objConnection} objObject={objObject} objMetadata={objMetadata} onOpenObject={onOpenObject} />
@@ -777,7 +780,7 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
                       </div>
                     )}
                     <div className="min-h-0 flex-1">
-                    {objData.status === 'loading' && <p className="p-4 text-muted">Loading data…</p>}
+                    {objData.status === 'loading' && <Busy strText="Loading data…" />}
                     {objData.status === 'error' && (
                       <p className="whitespace-pre-wrap p-4 font-mono text-xs text-danger" style={{ userSelect: 'text' }}>{objData.message}</p>
                     )}
@@ -823,9 +826,11 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
                 {objDetail.ddl
                   ? <DdlView strDdl={objDetail.ddl} strLanguage={editorLanguage(objConnection.kind)} />
                   : (
-                    <p className="whitespace-pre-wrap p-4 text-muted" style={{ userSelect: 'text' }}>
-                      {boolPartial ? 'Loading the DDL…' : objDetail.ddlError ?? 'No DDL is available for this kind of object.'}
-                    </p>
+                    boolPartial ? <Busy strText="Loading the DDL…" /> : (
+                      <p className="whitespace-pre-wrap p-4 text-muted" style={{ userSelect: 'text' }}>
+                        {objDetail.ddlError ?? 'No DDL is available for this kind of object.'}
+                      </p>
+                    )
                   )}
               </div>
             </div>

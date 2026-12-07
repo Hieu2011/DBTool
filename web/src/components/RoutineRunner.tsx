@@ -6,6 +6,7 @@ import { ResultGrid } from './ResultGrid';
 import { DatePickerButton, isDateType } from './DatePicker';
 import { IconPlay, IconStop } from './icons';
 import { defaultInput, parseRoutine } from '../sql/routineSource';
+import { Busy } from './Busy';
 
 interface Props {
   objConnection: Connection;
@@ -155,7 +156,7 @@ export function RoutineRunner({ objConnection, objRoutine, boolActive }: Props) 
 
         {/* parameters */}
         <div className="max-h-[45%] shrink-0 overflow-auto border-b border-line px-3 py-2.5">
-          {objInfo.status === 'loading' && <p className="text-muted">Loading parameters…</p>}
+          {objInfo.status === 'loading' && <Busy strText="Loading parameters…" className="text-muted" />}
           {objInfo.status === 'error' && (
             <p className="whitespace-pre-wrap font-mono text-xs text-danger" style={{ userSelect: 'text' }}>{objInfo.message}</p>
           )}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import type { Connection, HistoryEntry } from '../types';
 import { IconClose, IconSearch } from './icons';
+import { Busy } from './Busy';
 
 interface Props {
   objConnection: Connection;
@@ -85,7 +86,7 @@ export function HistoryDialog({ objConnection, onInsert, onOpenTab, onClose }: P
           {/* list */}
           <div className="w-[26rem] shrink-0 overflow-auto border-r border-line">
             {strError && <p className="p-3 text-xs text-danger">{strError}</p>}
-            {!strError && arrEntries === null && <p className="p-3 text-xs text-muted">Loading…</p>}
+            {!strError && arrEntries === null && <Busy strText="Loading…" className="p-3 text-xs text-muted" />}
             {arrEntries !== null && arrShown.length === 0 && (
               <p className="p-3 text-xs text-muted">
                 {arrEntries.length === 0 ? 'Nothing yet. Statements you run in an editor are listed here.' : 'No statement matches the search.'}

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Connection, ConnectionFolder, FolderLayout } from '../types';
-import { addFolder, chainOf, countIn, deleteFolder, folderOf, isInside, moveConnection, moveFolder, pathOf, renameFolder, setExpanded } from '../folders';
+import { addFolder, chainOf, colorOf, countIn, deleteFolder, FOLDER_COLORS, FOLDER_ICONS, folderOf, isInside, moveConnection, moveFolder, pathOf, renameFolder, setExpanded, setStyle } from '../folders';
 import { KIND_LABEL } from '../types';
 import { envVar } from '../envColor';
-import { IconChevronDown, IconChevronRight, IconClose, IconFolder, IconFolderPlus, IconPencil, IconPlus, IconRefresh, IconTrash, KindIcon } from './icons';
+import {
+  IconChevronDown, IconChevronRight, IconClose, IconCloud, IconDatabase, IconFlag, IconFolder, IconFolderOpen, IconFolderPlus, IconHeart, IconPackage,
+  IconPencil, IconPlus, IconRefresh, IconRocket, IconServer, IconStar, IconTrash, IconTrigger, KindIcon,
+} from './icons';
 import type { TreeStatus } from './useOuterScroll';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 
@@ -49,6 +52,15 @@ interface Props {
 }
 
 const DRAG_TYPE = 'text/dbstudio-item';
+
+/** Glyph of each FOLDER_ICONS key. */
+const FOLDER_GLYPH: Record<(typeof FOLDER_ICONS)[number], typeof IconFolder> = {
+  star: IconStar, database: IconDatabase, server: IconServer, rocket: IconRocket, cloud: IconCloud, heart: IconHeart, flag: IconFlag, bolt: IconTrigger, box: IconPackage,
+};
+const glyphOf = (strIcon: string | null | undefined, boolOpen: boolean) =>
+  FOLDER_GLYPH[strIcon as keyof typeof FOLDER_GLYPH] ?? (boolOpen ? IconFolderOpen : IconFolder);
+const capital = (strText: string) => strText[0].toUpperCase() + strText.slice(1);
+const colorDot = (strColor: string) => <span className="h-2.5 w-2.5 rounded-full" style={{ background: strColor }} />;
 
 const without = (hsSet: Set<string>, strId: string) => { const hsNext = new Set(hsSet); hsNext.delete(strId); return hsNext; };
 
@@ -160,11 +172,29 @@ export function ConnectionList({
   const folderMenuItems = (strId: string): MenuItem[] => {
     const objFolder = objFolders.folders.find(objItem => objItem.id === strId);
     if (!objFolder) return [];
+    const strColor = colorOf(objFolders, strId);
+    const strHex = strColor ? FOLDER_COLORS[strColor] : 'var(--muted)';
+    const Glyph = glyphOf(objFolder.icon, false);
     return [
       { kind: 'header', label: objFolder.name },
       { label: 'New subfolder', icon: <IconFolderPlus intSize={14} />, onSelect: () => createFolder(strId) },
       { label: 'Rename', icon: <IconPencil intSize={14} />, onSelect: () => setObjEdit({ id: strId, name: objFolder.name }) },
       { label: 'Move to folder', items: moveEntries(objFolder.parentId, strTo => onFolders(moveFolder(objFolders, strId, strTo)), strId) },
+      { kind: 'separator' },
+      { label: 'Color', icon: colorDot(strHex), items: [
+        { label: objFolder.parentId ? 'Same as parent' : 'None', disabled: !objFolder.color, onSelect: () => onFolders(setStyle(objFolders, strId, { color: null })) },
+        { kind: 'separator' },
+        ...Object.entries(FOLDER_COLORS).map(([strKey, strValue]): MenuItem => ({
+          label: capital(strKey), icon: colorDot(strValue), disabled: objFolder.color === strKey, onSelect: () => onFolders(setStyle(objFolders, strId, { color: strKey })),
+        })),
+      ] },
+      { label: 'Icon', icon: <span style={{ color: strHex }}><Glyph intSize={14} /></span>, items: [
+        { label: 'Folder', icon: <IconFolder intSize={14} />, disabled: !objFolder.icon, onSelect: () => onFolders(setStyle(objFolders, strId, { icon: null })) },
+        ...FOLDER_ICONS.map((strKey): MenuItem => {
+          const Item = FOLDER_GLYPH[strKey];
+          return { label: capital(strKey), icon: <Item intSize={14} />, disabled: objFolder.icon === strKey, onSelect: () => onFolders(setStyle(objFolders, strId, { icon: strKey })) };
+        }),
+      ] },
       { kind: 'separator' },
       { label: 'Delete folder', icon: <IconTrash intSize={14} />, danger: true, onSelect: () => removeFolder(objFolder) },
     ];
@@ -249,16 +279,16 @@ export function ConnectionList({
           <span className="min-w-0 flex-1 truncate text-[11px] italic text-muted">{objConnection.host}:{objConnection.port}</span>
           {/* Reload and Edit show on hover; Delete / Disconnect live in the right-click menu */}
           {boolExpanded && (
-            <button className="icon-btn icon-btn-sm hidden group-hover:inline-flex group-focus-within:inline-flex" aria-label={`Refresh ${objConnection.name}`}
+            <button className={`icon-btn icon-btn-sm group-hover:inline-flex group-focus-within:inline-flex ${strStatus === 'loading' ? 'inline-flex' : 'hidden'}`} aria-label={`Refresh ${objConnection.name}`}
               title="Connect again and reload the list" onClick={objEvent => { objEvent.stopPropagation(); retry(strId); }}>
-              <IconRefresh intSize={14} />
+              <IconRefresh intSize={14} className={strStatus === 'loading' ? 'spin' : ''} />
             </button>
           )}
           <button className="icon-btn icon-btn-sm hidden group-hover:inline-flex group-focus-within:inline-flex" aria-label={`Edit ${objConnection.name}`}
             title="Edit connection" onClick={objEvent => { objEvent.stopPropagation(); onEdit(objConnection); }}>
             <IconPencil intSize={14} />
           </button>
-          <span className="mx-1 h-2 w-2 shrink-0 rounded-full" title={STATUS_LABEL[strStatus]}
+          <span className={`mx-1 h-2 w-2 shrink-0 rounded-full ${strStatus === 'loading' ? 'dot-pulse' : ''}`} title={STATUS_LABEL[strStatus]}
             style={{ background: STATUS_COLOR[strStatus], opacity: strStatus === 'idle' ? 0.45 : 1 }} />
         </div>
 
@@ -280,6 +310,9 @@ export function ConnectionList({
     const arrKids = objFolders.folders.filter(objItem => objItem.parentId === strId);
     const arrInside = arrConnections.filter(objItem => folderOf(objFolders, objItem.id) === strId);
     const boolEditing = objEdit?.id === strId;
+    const strColor = colorOf(objFolders, strId);
+    const strHex = strColor ? FOLDER_COLORS[strColor] : null;
+    const Glyph = glyphOf(objFolder.icon, objFolder.expanded);
     return (
       <div key={strId}>
         <div
@@ -291,10 +324,11 @@ export function ConnectionList({
           onClick={() => onFolders(setExpanded(objFolders, [strId], !objFolder.expanded))}
           onDoubleClick={() => setObjEdit({ id: strId, name: objFolder.name })}
           onContextMenu={objEvent => { objEvent.preventDefault(); setObjMenu({ x: objEvent.clientX, y: objEvent.clientY, id: strId, folder: true }); }}
-          className={`flex h-8 cursor-pointer items-center gap-1.5 pl-1.5 pr-2 hover:bg-hover ${strDrop === strId ? 'bg-hover outline outline-1 -outline-offset-1 outline-accent' : ''}`}
+          className={`folder-row flex h-8 cursor-pointer items-center gap-1.5 pl-1.5 pr-2 hover:bg-hover ${boolEditing ? 'folder-new' : ''} ${strDrop === strId ? 'bg-hover outline outline-1 -outline-offset-1 outline-accent' : ''}`}
+          style={strHex ? { boxShadow: `inset 3px 0 0 ${strHex}` } : undefined}
         >
           <span className="grid h-5 min-w-5 place-items-center text-muted">{objFolder.expanded ? <IconChevronDown intSize={14} /> : <IconChevronRight intSize={14} />}</span>
-          <IconFolder intSize={16} className="text-muted" />
+          <span className="folder-icon" style={{ color: strHex ?? 'var(--muted)' }}><Glyph intSize={17} /></span>
           {boolEditing ? (
             <input autoFocus className="field h-6 min-w-0 flex-1 py-0" value={objEdit.name} maxLength={100} spellCheck={false}
               onFocus={objEvent => objEvent.target.select()} onClick={objEvent => objEvent.stopPropagation()} onDoubleClick={objEvent => objEvent.stopPropagation()}
@@ -303,7 +337,10 @@ export function ConnectionList({
           ) : (
             <>
               <span className="min-w-0 truncate font-medium" title={objFolder.name}>{objFolder.name}</span>
-              <span className="shrink-0 text-[11px] tabular-nums text-muted">{countIn(objFolders, strId, arrConnectionIds)}</span>
+              <span className={`shrink-0 rounded-full px-1.5 text-[11px] tabular-nums ${strHex ? 'font-semibold' : 'text-muted'}`}
+                style={strHex ? { color: strHex, background: `color-mix(in srgb, ${strHex} 16%, transparent)` } : undefined}>
+                {countIn(objFolders, strId, arrConnectionIds)}
+              </span>
             </>
           )}
         </div>
@@ -327,7 +364,7 @@ export function ConnectionList({
         </h2>
         <div className="flex items-center">
           <button className="icon-btn icon-btn-sm" onClick={() => createFolder(null)} aria-label="New folder" title="New folder">
-            <IconFolderPlus />
+            <IconFolderPlus className="text-env-amber" />
           </button>
           <button className="icon-btn icon-btn-sm" onClick={onNew} aria-label="New connection" title="New connection">
             <IconPlus />

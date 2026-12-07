@@ -3,6 +3,12 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.18 — 2026-12-07
+
+- Thư mục connection: chuột phải → Color / Icon để đặt màu (8 màu) và icon (9 kiểu) cho thư mục; thư mục con chưa đặt màu thì theo màu thư mục cha
+- Thư mục mới ở cấp ngoài cùng tự nhận màu kế tiếp; thư mục đang mở hiện icon thư mục mở, số connection bên trong tô theo màu thư mục
+- Các chỗ đang chờ tải (Loading…) có vòng xoay; nút Refresh xoay khi đang tải, chấm trạng thái connection nhấp nháy khi đang kết nối
+
 ## 1.1.17 — 2026-12-04
 
 - Danh sách connection: tạo thư mục để gom connection (chuột phải → thư mục mới), lồng được nhiều cấp

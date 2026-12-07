@@ -4,6 +4,7 @@ import type { Connection, DbObjectInfo, QueryResult, SchemaMetadata } from '../t
 import {
   BOX_W, DiagramCanvas, GAP_X, GAP_Y, PAD, nodeHeight, rowsFor, type DiagramEdge, type DiagramNode, type DiagramRow,
 } from './DiagramCanvas';
+import { Busy } from './Busy';
 
 interface Props {
   objConnection: Connection;
@@ -159,7 +160,7 @@ export function TableDiagram({ objConnection, objObject, objColumns, hsPrimary, 
     return { nodes: arrNodes, edges: arrEdges, selfCount: arrRelations.filter(isSelf).length };
   }, [objShown, objColumns, hsPrimary, objMetadata, strSchema, strName]);
 
-  if (objState.status === 'loading') return <p className="p-4 text-muted">Loading relations…</p>;
+  if (objState.status === 'loading') return <Busy strText="Loading relations…" />;
   if (objState.status === 'error')
     return <p className="whitespace-pre-wrap p-4 font-mono text-xs text-danger" style={{ userSelect: 'text' }}>{objState.message}</p>;
   if (!objGraph || !objShown) return null;

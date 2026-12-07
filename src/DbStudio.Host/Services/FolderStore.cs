@@ -2,8 +2,8 @@ using System.Text.Json;
 
 namespace DbStudio.Host.Services;
 
-/// <summary>A sidebar folder that groups connections; ParentId nests it in another folder.</summary>
-public sealed record FolderNode(Guid Id, string Name, Guid? ParentId, bool Expanded);
+/// <summary>A sidebar folder that groups connections; ParentId nests it in another folder. Color / Icon: null = inherited / default.</summary>
+public sealed record FolderNode(Guid Id, string Name, Guid? ParentId, bool Expanded, string? Color = null, string? Icon = null);
 
 /// <summary>Folders plus which folder each connection sits in (no entry = top level).</summary>
 public sealed record FolderLayout(List<FolderNode> Folders, Dictionary<Guid, Guid> Assignments);
@@ -13,6 +13,9 @@ internal sealed class FolderStore
 {
     private const int MaxFolders = 500;
     private const int MaxNameLength = 100;
+    // Same lists as FOLDER_COLORS / FOLDER_ICONS in web/src/folders.ts.
+    private static readonly HashSet<string> Colors = ["red", "orange", "amber", "green", "teal", "blue", "purple", "pink"];
+    private static readonly HashSet<string> Icons = ["star", "database", "server", "rocket", "cloud", "heart", "flag", "bolt", "box"];
 
     private readonly string _strFile;
     private readonly object _objLock = new();
@@ -42,7 +45,13 @@ internal sealed class FolderStore
             if (strName.Length == 0) throw new ArgumentException("A folder needs a name.");
             if (strName.Length > MaxNameLength) throw new ArgumentException($"Folder names hold at most {MaxNameLength} characters.");
             var guidId = objFolder.Id == Guid.Empty ? Guid.NewGuid() : objFolder.Id;
-            if (!dicFolders.TryAdd(guidId, objFolder with { Id = guidId, Name = strName })) throw new ArgumentException("Duplicate folder id.");
+            if (!dicFolders.TryAdd(guidId, objFolder with
+                {
+                    Id = guidId, Name = strName,
+                    // Unknown values fall back to the default look.
+                    Color = objFolder.Color is { } strColor && Colors.Contains(strColor) ? strColor : null,
+                    Icon = objFolder.Icon is { } strIcon && Icons.Contains(strIcon) ? strIcon : null,
+                })) throw new ArgumentException("Duplicate folder id.");
         }
 
         // A parent that is gone or that closes a loop sends the folder to the top level.

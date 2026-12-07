@@ -13,6 +13,7 @@ import {
   IconChevronDown, IconChevronRight, IconColumn, IconDatabase, IconFolder, IconFunction, IconIndex, IconInfo, IconKey,
   IconLink, IconPackage, IconPlay, IconPlus, IconRefresh, IconRows, IconSequence, IconTable, IconTrigger, IconView,
 } from './icons';
+import { Busy } from './Busy';
 
 interface Props {
   objConnection: Connection;
@@ -666,7 +667,7 @@ export function ObjectTree({
   return (
     <div className="pb-1 text-xs">
       {(strState === 'loading' || boolScripting) && (
-        <p className="px-3 py-1 text-muted">{boolScripting ? 'Building DDL…' : objMetadata ? 'Reloading objects…' : 'Connecting…'}</p>
+        <Busy strText={boolScripting ? 'Building DDL…' : objMetadata ? 'Reloading objects…' : 'Connecting…'} className="px-3 py-1 text-muted" />
       )}
       {strStatus === 'failed' && (
         <p className="flex items-center gap-2 px-3 py-1 text-danger" title={strState}>

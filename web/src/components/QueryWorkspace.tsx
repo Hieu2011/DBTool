@@ -772,7 +772,7 @@ export function QueryWorkspace({
               : strMetaState !== 'idle'
                 ? `Schema failed: ${strMetaState}`
                 : `Refresh schema for autocomplete${objMetadata ? ` (${objMetadata.tables.length.toLocaleString()} tables loaded)` : ''}`}>
-            <IconRefresh className={strMetaState !== 'idle' && strMetaState !== 'loading' ? 'text-danger' : ''} />
+            <IconRefresh className={strMetaState === 'loading' ? 'spin' : strMetaState !== 'idle' ? 'text-danger' : ''} />
           </button>
         </div>
       </div>

@@ -57,6 +57,17 @@ export const IconChevronRight =icon(<path d="m9.5 6 6 6-6 6" />);
 export const IconChevronDown = icon(<path d="m6 9.5 6 6 6-6" />);
 export const IconChevronUp = icon(<path d="m6 14.5 6-6 6 6" />);
 
+/** Turning arc for anything that waits (.spin in index.css). */
+export function IconSpinner({ intSize = 16, className }: IconProps) {
+  return (
+    <svg width={intSize} height={intSize} viewBox="0 0 24 24" aria-hidden="true" className={`spin shrink-0 ${className ?? ''}`}
+      fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round">
+      <circle cx="12" cy="12" r="8.5" opacity=".22" />
+      <path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" />
+    </svg>
+  );
+}
+
 // ---- objects ----
 export const IconDatabase = icon(
   <>
@@ -64,6 +75,13 @@ export const IconDatabase = icon(
     <path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8" />
   </>);
 export const IconFolder = icon(<path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" />);
+export const IconFolderOpen = icon(<path d="M3.5 17.5V7A1.5 1.5 0 0 1 5 5.5h4l2 2.5h7A1.5 1.5 0 0 1 19.5 9.5V11M3.5 17.5 6 11.9a1.5 1.5 0 0 1 1.4-.9h12.5a1 1 0 0 1 .9 1.4l-2.4 5.7a1.5 1.5 0 0 1-1.4.9H5a1.5 1.5 0 0 1-1.5-1.5z" />);
+export const IconStar = icon(<path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z" />);
+export const IconServer = icon(<><rect x="4" y="4.5" width="16" height="6" rx="1.5" /><rect x="4" y="13.5" width="16" height="6" rx="1.5" /><path d="M7.5 7.5v.1M7.5 16.5v.1" /></>);
+export const IconRocket = icon(<><path d="M12 15.5 8.5 12c.8-3.6 3.5-7.4 10-8.5-1 6.5-4.9 9.2-8.5 10zM8.5 12 5 12.5l2.5-3.5 2.7-.3M12 15.5l-.5 3.5 3.5-2.5.3-2.7M5.5 18.5c.3-1.7 1.2-2.6 2.5-2.5" /><circle cx="14.8" cy="9.2" r="1.3" /></>);
+export const IconCloud = icon(<path d="M7 18.5a4 4 0 0 1-.6-7.950A5.5 5.5 0 0 1 17 9.5a4.5 4.5 0 0 1 .5 9z" />);
+export const IconHeart = icon(<path d="M12 19.5S4.5 15 4.5 9.7A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7.5 1.7C19.5 15 12 19.5 12 19.5z" />);
+export const IconFlag = icon(<path d="M5.5 20.5v-16M5.5 5.5c4-2 6 2 12 0v8c-6 2-8-2-12 0" />);
 export const IconTable = icon(<><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" /><path d="M3.5 9.5h17M9.5 9.5v10" /></>);
 export const IconView = icon(
   <>

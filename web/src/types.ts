@@ -48,8 +48,8 @@ export interface HistoryEntry {
   id: string; connectionId: string; sql: string; at: string; elapsedMs: number; rows?: number | null; error?: string | null;
 }
 
-/** A sidebar folder that groups connections (nests through parentId). */
-export interface ConnectionFolder { id: string; name: string; parentId: string | null; expanded: boolean }
+/** A sidebar folder that groups connections (nests through parentId). color: none = its parent's; icon: none = folder. */
+export interface ConnectionFolder { id: string; name: string; parentId: string | null; expanded: boolean; color?: string | null; icon?: string | null }
 /** Folders + the folder of each connection (no entry = top level). */
 export interface FolderLayout { folders: ConnectionFolder[]; assignments: Record<string, string> }
 

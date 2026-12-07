@@ -5,6 +5,7 @@ import type { Connection, QueryResult } from '../types';
 import { showToast } from '../toast';
 import { IconClose, IconRefresh } from './icons';
 import { ResultGrid } from './ResultGrid';
+import { Busy } from './Busy';
 
 interface Props {
   objConnection: Connection;
@@ -85,7 +86,7 @@ export function SessionsDialog({ objConnection, onClose }: Props) {
             )}
             <button className="btn h-7 text-danger" onClick={() => end(false)} disabled={!arrSelected || boolBusy}
               title="Ends the selected session: its transaction is rolled back">Kill session</button>
-            <button className="btn h-7" onClick={load} disabled={boolBusy || !strSql}><IconRefresh intSize={13} /> Refresh</button>
+            <button className="btn h-7" onClick={load} disabled={boolBusy || !strSql}><IconRefresh intSize={13} className={boolBusy ? 'spin' : ''} /> Refresh</button>
             <button className="icon-btn icon-btn-sm" onClick={onClose} aria-label="Close"><IconClose intSize={14} /></button>
           </div>
         </div>
@@ -96,7 +97,7 @@ export function SessionsDialog({ objConnection, onClose }: Props) {
               {strError}{'\n\n'}{boolPostgres ? '' : 'Reading V$SESSION needs a privilege this login may not have (SELECT_CATALOG_ROLE or a grant on V_$SESSION).'}
             </p>
           )}
-          {!strError && !objResult && strSql && <p className="p-4 text-muted">Loading…</p>}
+          {!strError && !objResult && strSql && <Busy strText="Loading…" />}
           {!strError && objResult && <ResultGrid objResult={objResult} onSelectRow={setIntRow} strExportName="sessions" />}
         </div>
         <p className="shrink-0 border-t border-line px-3 py-1.5 text-[11px] text-muted">

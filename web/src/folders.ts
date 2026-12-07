@@ -3,6 +3,13 @@ import type { ConnectionFolder, FolderLayout } from './types';
 /** Pure helpers for the sidebar folders; every change returns a new layout. */
 export const EMPTY_LAYOUT: FolderLayout = { folders: [], assignments: {} };
 
+/** Folder colors (same keys as FolderStore.Colors); mid tones that read on the light and the dark theme. */
+export const FOLDER_COLORS: Record<string, string> = {
+  red: '#E5484D', orange: '#F76B15', amber: '#E2A30C', green: '#30A46C', teal: '#12A594', blue: '#3E8EED', purple: '#8E4EC6', pink: '#E93D82',
+};
+/** Icons a folder can take besides the folder itself (same keys as FolderStore.Icons). */
+export const FOLDER_ICONS = ['star', 'database', 'server', 'rocket', 'cloud', 'heart', 'flag', 'bolt', 'box'] as const;
+
 export const newId = () => (typeof crypto.randomUUID === 'function'
   ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
@@ -35,8 +42,23 @@ export function countIn(objLayout: FolderLayout, strFolderId: string, arrConnect
   return arrConnectionIds.filter(strId => isInside(objLayout, folderOf(objLayout, strId), strFolderId)).length;
 }
 
+/** Color key of the folder: its own, else the nearest parent's; null = none set. */
+export function colorOf(objLayout: FolderLayout, strFolderId: string): string | null {
+  for (const strId of chainOf(objLayout, strFolderId)) {
+    const strColor = objLayout.folders.find(objItem => objItem.id === strId)?.color;
+    if (strColor && FOLDER_COLORS[strColor]) return strColor;
+  }
+  return null;
+}
+
+export const setStyle = (objLayout: FolderLayout, strId: string, objStyle: { color?: string | null; icon?: string | null }): FolderLayout =>
+  ({ ...objLayout, folders: objLayout.folders.map(objItem => (objItem.id === strId ? { ...objItem, ...objStyle } : objItem)) });
+
+/** A top-level folder takes the next palette color; a subfolder shows its parent's. */
 export function addFolder(objLayout: FolderLayout, strName: string, strParentId: string | null) {
-  const objFolder: ConnectionFolder = { id: newId(), name: strName, parentId: strParentId, expanded: true };
+  const arrKeys = Object.keys(FOLDER_COLORS);
+  const strColor = strParentId ? null : arrKeys[objLayout.folders.filter(objItem => !objItem.parentId).length % arrKeys.length];
+  const objFolder: ConnectionFolder = { id: newId(), name: strName, parentId: strParentId, expanded: true, color: strColor };
   // A new subfolder opens its parent so it is seen.
   const arrFolders = objLayout.folders.map(objItem => (objItem.id === strParentId ? { ...objItem, expanded: true } : objItem));
   return { objLayout: { ...objLayout, folders: [...arrFolders, objFolder] }, strId: objFolder.id };

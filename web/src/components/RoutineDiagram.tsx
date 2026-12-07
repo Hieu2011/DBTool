@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import { joinLinks } from '../sql/routineJoins';
 import type { Connection, DbObjectInfo, QueryResult, SchemaMetadata } from '../types';
+import { Busy } from './Busy';
 import { BOX_W, DiagramCanvas, GAP_X, GAP_Y, PAD, nodeHeight, rowsFor, type DiagramEdge, type DiagramNode } from './DiagramCanvas';
 
 interface Props {
@@ -140,7 +141,7 @@ export function RoutineDiagram({ objConnection, objObject, objMetadata, onOpenOb
     };
   }, [objState, objMetadata, boolGuess]);
 
-  if (objState.status === 'loading') return <p className="p-4 text-muted">Finding the tables this {strType.toLowerCase()} uses…</p>;
+  if (objState.status === 'loading') return <Busy strText={`Finding the tables this ${strType.toLowerCase()} uses…`} />;
   if (objState.status === 'error')
     return <p className="whitespace-pre-wrap p-4 font-mono text-xs text-danger" style={{ userSelect: 'text' }}>{objState.message}</p>;
   if (!objGraph) return null;

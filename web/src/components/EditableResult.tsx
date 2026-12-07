@@ -776,7 +776,7 @@ export function EditableResult({ objConnection, strSql, objResult, strSessionId,
         {boolSelect && (
           <>
             <button className="btn h-6 px-2" onClick={refresh} disabled={boolBusy} title="Run the statement again and show its rows">
-              <IconRefresh intSize={13} /> Refresh
+              <IconRefresh intSize={13} className={boolLoading ? 'spin' : ''} /> Refresh
             </button>
             <span className="toolbar-sep" />
           </>

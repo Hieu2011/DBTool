@@ -198,3 +198,31 @@ kbd {
 .monaco-editor.caret-after-fold .cursors-layer .cursor {
   transform: translateX(var(--fold-dots, 0px));
 }
+
+/* ---- loading / motion ---- */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin .8s linear infinite; transform-origin: center; }
+/* Waiting line: spinner + text. */
+.busy { display: flex; align-items: center; gap: 8px; animation: fade-in .2s ease-out; }
+.busy > svg { color: var(--accent); }
+@keyframes fade-in { from { opacity: 0; } }
+.fade-in { animation: fade-in .15s ease-out; }
+/* A dot that waits (connecting): a ring grows out of it. */
+@keyframes dot-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
+  100% { box-shadow: 0 0 0 6px transparent; }
+}
+.dot-pulse, .status-dot[data-state="opening"] { color: var(--env-amber); animation: dot-pulse 1.1s ease-out infinite; }
+
+/* ---- sidebar folders ---- */
+.folder-icon { display: inline-grid; place-items: center; transition: transform .15s ease; }
+.folder-icon svg { fill: color-mix(in srgb, currentColor 24%, transparent); }
+.folder-row:hover .folder-icon { transform: scale(1.18) rotate(-6deg); }
+@keyframes folder-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.25); } }
+.folder-new .folder-icon { animation: folder-pop .3s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin, .busy, .fade-in, .dot-pulse, .status-dot[data-state="opening"], .folder-new .folder-icon { animation: none; }
+  .folder-icon { transition: none; }
+  .folder-row:hover .folder-icon { transform: none; }
+}

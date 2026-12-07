@@ -6,7 +6,7 @@ import { TREE_STICKY_TOP, useOuterScroll, type TreeStatus } from './useOuterScro
 import { redisQuote } from '../sql/dialect';
 import type { Connection, DbObjectInfo, RedisDatabaseInfo, RedisKeyInfo } from '../types';
 import { ContextMenu, type MenuItem } from './ContextMenu';
-import { IconChevronDown, IconChevronRight, IconFolder, IconPlus, IconRefresh } from './icons';
+import { IconChevronDown, IconChevronRight, IconFolder, IconPlus, IconRefresh, IconSpinner } from './icons';
 import { RedisNewKey } from './RedisNewKey';
 
 interface Props {
@@ -372,7 +372,7 @@ export function RedisTree({ objConnection, onOpenObject, onOpenSql, objReveal, i
         </button>
         <button className="icon-btn icon-btn-sm" onClick={refresh} disabled={strState === 'loading'}
           aria-label="Refresh keys" title="Scan the keys again">
-          <IconRefresh intSize={14} />
+          <IconRefresh intSize={14} className={strState === 'loading' ? 'spin' : ''} />
         </button>
       </div>
       <form className="shrink-0 px-2 pb-1.5" onSubmit={objEvent => { objEvent.preventDefault(); setStrPattern(toPattern(strFilter)); }}>
@@ -427,6 +427,7 @@ export function RedisTree({ objConnection, onOpenObject, onOpenSql, objReveal, i
 
       {/* A scan is never loaded whole: say how far it got. */}
       <div className="flex h-7 items-center gap-2 px-3 text-[11px] text-muted">
+        {(strWork || strState === 'loading') && <IconSpinner intSize={12} className="text-accent" />}
         <span className="min-w-0 flex-1 truncate">
           {strWork ?? (hsPicked.size > 0 ? `${hsPicked.size.toLocaleString()} selected · right-click to delete`
             : strState === 'loading' ? 'Scanning…' : `${arrKeys.length.toLocaleString()} keys loaded`)}

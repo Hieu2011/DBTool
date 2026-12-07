@@ -142,7 +142,7 @@ export function UpdateDialog({ strUnsaved, onClose }: Props) {
           </p>
           <div className="col-span-2 flex justify-end">
             <button type="submit" className="btn shrink-0 whitespace-nowrap" disabled={!objConfig || strBusy !== null || strUrl.trim() === ''}>
-              <IconRefresh intSize={14} /> {strBusy === 'check' ? 'Checking…' : 'Check for updates'}
+              <IconRefresh intSize={14} className={strBusy === 'check' ? 'spin' : ''} /> {strBusy === 'check' ? 'Checking…' : 'Check for updates'}
             </button>
           </div>
         </form>
