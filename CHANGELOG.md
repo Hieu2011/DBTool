@@ -3,6 +3,13 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.20 — 2026-12-10
+
+- View → Theme: 10 bộ màu (System, Light, Paper, Solar Light, Dark, Midnight, Nord, Mocha, Forest, Graphite), đổi ngay cả màu tô SQL trong editor
+- View → Interface font / Editor font: chọn font cho giao diện và cho editor + lưới dữ liệu (chỉ liệt kê font máy đang có)
+- Phóng to / thu nhỏ cả cửa sổ: Ctrl+=, Ctrl+-, Ctrl+0 hoặc Ctrl + lăn chuột (50% - 200%)
+- Theme, font và mức zoom được nhớ cho lần mở sau; hộp thoại thông báo cũng theo màu theme
+
 ## 1.1.19 — 2026-12-10
 
 - Gợi ý câu lệnh mới cho Oracle và PostgreSQL: `addcol` (thêm cột), `crtab` (tạo bảng), `crfn` (tạo function), `crproc` (tạo store trả cursor)

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { monaco } from '../monaco';
+import { codeFont } from '../theme';
 import { api, ApiError } from '../api';
 import { countQuery, dialectOf, editorLanguage, filteredQuery, selectAllQuery } from '../sql/dialect';
 import { splitStatements } from '../sql/statements';
@@ -78,7 +79,7 @@ function DdlView({ strDdl, strLanguage }: { strDdl: string; strLanguage: string 
       multiCursorModifier: 'ctrlCmd', // Alt + drag = column block
       automaticLayout: true,
       minimap: { enabled: false },
-      fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
+      fontFamily: codeFont(),
       fontSize: 13,
       lineHeight: 20,
       scrollBeyondLastLine: false,
@@ -139,7 +140,7 @@ function SourceEditor({ strText, strLanguage, boolReadOnly, onChange, onSave, on
       multiCursorModifier: 'ctrlCmd', // Alt + drag = column block
       automaticLayout: true,
       minimap: { enabled: false },
-      fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
+      fontFamily: codeFont(),
       fontSize: 13,
       lineHeight: 20,
       scrollBeyondLastLine: false,

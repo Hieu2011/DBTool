@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DbStudio.Host.Services;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -105,6 +106,36 @@ internal sealed class MainForm : Form
                 });
             };
             objCore.NewWindowRequested += (_, objArgs) => objArgs.Handled = true;
+
+            // Look of the app (View menu). Zoom is the browser's own, driven by the page so it can be remembered.
+            objCore.Settings.IsZoomControlEnabled = false;
+            var dicUi = objSettings.GetUi();
+            if (dicUi.TryGetValue("zoom", out var objZoom) && objZoom.ValueKind == JsonValueKind.Number) SetZoom(objZoom.GetDouble());
+            // The saved choices reach the page before its first paint: no flash of the default theme.
+            var dicLook = dicUi.Where(objPair => objPair.Key is "theme" or "zoom" or "uiFont" or "codeFont")
+                .ToDictionary(objPair => objPair.Key, objPair => objPair.Value);
+            await objCore.AddScriptToExecuteOnDocumentCreatedAsync($"window.__dbstudioUi = {JsonSerializer.Serialize(dicLook)};");
+            objCore.WebMessageReceived += (_, objArgs) =>
+            {
+                try
+                {
+                    using var objDoc = JsonDocument.Parse(objArgs.WebMessageAsJson);
+                    var objMessage = objDoc.RootElement;
+                    if (objMessage.ValueKind != JsonValueKind.Object || !objMessage.TryGetProperty("type", out var objType)) return;
+                    switch (objType.GetString())
+                    {
+                        case "zoom":
+                            SetZoom(objMessage.GetProperty("value").GetDouble());
+                            break;
+                        case "theme":
+                            Color Read(string strName) => ColorTranslator.FromHtml(objMessage.GetProperty(strName).GetString()!);
+                            MessageDialog.Theme = new MessageDialog.Palette(objMessage.GetProperty("dark").GetBoolean(),
+                                Read("panel"), Read("bg"), Read("line"), Read("fg"), Read("accent"), Read("accentFg"), Read("hover"));
+                            break;
+                    }
+                }
+                catch (Exception) { /* a malformed message changes nothing */ }
+            };
             objCore.DocumentTitleChanged += (_, _) => Text = objCore.DocumentTitle + strVersion;
             // File > Exit in the UI calls window.close().
             objCore.WindowCloseRequested += (_, _) => Close();
@@ -148,6 +179,11 @@ internal sealed class MainForm : Form
     }
 
     /// <summary>Puts the window back where it was closed, unless that place is no longer on a screen.</summary>
+    private void SetZoom(double decZoom)
+    {
+        if (double.IsFinite(decZoom)) _objWeb.ZoomFactor = Math.Clamp(decZoom, 0.5, 2);
+    }
+
     private void RestorePlacement(WindowPlacement? objPlacement)
     {
         if (objPlacement is null || objPlacement.Width < 400 || objPlacement.Height < 300) return;

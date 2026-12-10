@@ -22,6 +22,7 @@ import { SessionsDialog } from './components/SessionsDialog';
 import { SnippetsDialog } from './components/SnippetsDialog';
 import { UpdateDialog } from './components/UpdateDialog';
 import { showToast } from './toast';
+import { CODE_FONTS, INITIAL_LOOK, THEMES, UI_FONTS, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, applyFonts, applyTheme, applyZoom, clampZoom, installedFonts, isThemeId, type ThemeId } from './theme';
 import { getSnippets, setSnippets } from './sql/snippets';
 import { IconCheck, IconClose, IconHistory, IconPlay, IconPlus, IconSidebar, IconSqlFile, IconTable } from './components/icons';
 
@@ -116,21 +117,49 @@ export default function App() {
 
   // Sidebar width / visibility live in the app's settings file: browser storage is lost on every start.
   const refSettingsLoaded = useRef(false);
+  // Look of the app (View menu): theme, window zoom, fonts. '' = the default font.
+  const [strTheme, setStrTheme] = useState<ThemeId>(INITIAL_LOOK.theme);
+  const [decZoom, setDecZoom] = useState(INITIAL_LOOK.zoom);
+  const [strUiFont, setStrUiFont] = useState(INITIAL_LOOK.uiFont);
+  const [strCodeFont, setStrCodeFont] = useState(INITIAL_LOOK.codeFont);
+  const arrUiFonts = useMemo(() => installedFonts(UI_FONTS), []);
+  const arrCodeFonts = useMemo(() => installedFonts(CODE_FONTS), []);
+  useEffect(() => applyTheme(strTheme), [strTheme]);
+  useEffect(() => applyZoom(decZoom), [decZoom]);
+  useEffect(() => applyFonts(strUiFont, strCodeFont), [strUiFont, strCodeFont]);
+  const zoomBy = (decDelta: number) => setDecZoom(decPrev => clampZoom(decPrev + decDelta));
+  // Ctrl + wheel zooms the window (the browser's own handling is off, it would not be remembered).
+  useEffect(() => {
+    const onWheel = (objEvent: WheelEvent) => {
+      if (!objEvent.ctrlKey || objEvent.deltaY === 0) return;
+      objEvent.preventDefault();
+      setDecZoom(decPrev => clampZoom(decPrev + (objEvent.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)));
+    };
+    window.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener('wheel', onWheel, { capture: true });
+  }, []);
   useEffect(() => {
     api.settings().then(dicSettings => {
       const intWidth = Number(dicSettings.sidebarWidth);
       if (Number.isFinite(intWidth) && intWidth >= SIDEBAR_MIN && intWidth <= SIDEBAR_MAX) setIntSidebarWidth(intWidth);
       if (typeof dicSettings.sidebarOpen === 'boolean') setBoolSidebarOpen(dicSettings.sidebarOpen);
       if (typeof dicSettings.wordWrap === 'boolean') setBoolWordWrap(dicSettings.wordWrap);
+      if (isThemeId(dicSettings.theme)) setStrTheme(dicSettings.theme);
+      if (typeof dicSettings.zoom === 'number') setDecZoom(clampZoom(dicSettings.zoom));
+      if (typeof dicSettings.uiFont === 'string') setStrUiFont(dicSettings.uiFont);
+      if (typeof dicSettings.codeFont === 'string') setStrCodeFont(dicSettings.codeFont);
     }).catch(() => {}).finally(() => { refSettingsLoaded.current = true; });
   }, []);
   useEffect(() => {
     if (!refSettingsLoaded.current) return;
     const intTimer = setTimeout(() => {
-      api.saveSettings({ sidebarWidth: intSidebarWidth, sidebarOpen: boolSidebarOpen, wordWrap: boolWordWrap }).catch(() => {});
+      api.saveSettings({
+        sidebarWidth: intSidebarWidth, sidebarOpen: boolSidebarOpen, wordWrap: boolWordWrap,
+        theme: strTheme, zoom: decZoom, uiFont: strUiFont, codeFont: strCodeFont,
+      }).catch(() => {});
     }, 400);
     return () => clearTimeout(intTimer);
-  }, [intSidebarWidth, boolSidebarOpen, boolWordWrap]);
+  }, [intSidebarWidth, boolSidebarOpen, boolWordWrap, strTheme, decZoom, strUiFont, strCodeFont]);
 
   // App shortcuts (Ctrl+B sidebar, Ctrl+N / O / S / W for the File menu). Capture phase: the editor must not eat them.
   useEffect(() => {
@@ -482,10 +511,14 @@ export default function App() {
     w: () => { if (objActiveTab) closeTab(objActiveTab); },
     'shift+h': () => { if (objActiveConnection) setBoolHistory(true); },
     'shift+o': () => { if (objActiveConnection) setBoolFindObject(true); },
+    '=': () => zoomBy(ZOOM_STEP), '+': () => zoomBy(ZOOM_STEP), 'shift++': () => zoomBy(ZOOM_STEP),
+    '-': () => zoomBy(-ZOOM_STEP),
+    '0': () => setDecZoom(1),
     // Focus outside the editor (grid, tree): still the editor's Find / Replace.
     ...(boolQueryTab ? { f: editorAction('actions.find'), h: editorAction('editor.action.startFindReplaceAction') } : {}),
   };
 
+  const objChecked = <IconCheck intSize={14} />;
   const arrMenus: MenuDef[] = [
     {
       label: 'File',
@@ -526,6 +559,20 @@ export default function App() {
         { label: 'Reset sidebar width', onSelect: () => setIntSidebarWidth(SIDEBAR_DEFAULT) },
         { kind: 'separator' },
         { label: 'Word wrap', hint: 'Alt+Z', icon: boolWordWrap ? <IconCheck intSize={14} /> : undefined, onSelect: toggleWordWrap },
+        { kind: 'separator' },
+        { label: 'Theme', items: THEMES.map(objTheme => ({
+          label: objTheme.label, icon: objTheme.id === strTheme ? objChecked : undefined, onSelect: () => setStrTheme(objTheme.id),
+        })) },
+        { label: 'Interface font', items: ['', ...arrUiFonts].map(strFont => ({
+          label: strFont || 'Default', icon: strFont === strUiFont ? objChecked : undefined, onSelect: () => setStrUiFont(strFont),
+        })) },
+        { label: 'Editor font', items: ['', ...arrCodeFonts].map(strFont => ({
+          label: strFont || 'Default', icon: strFont === strCodeFont ? objChecked : undefined, onSelect: () => setStrCodeFont(strFont),
+        })) },
+        { kind: 'separator' },
+        { label: 'Zoom in', hint: 'Ctrl+=', disabled: decZoom >= ZOOM_MAX, onSelect: () => zoomBy(ZOOM_STEP) },
+        { label: 'Zoom out', hint: 'Ctrl+-', disabled: decZoom <= ZOOM_MIN, onSelect: () => zoomBy(-ZOOM_STEP) },
+        { label: `Reset zoom (${Math.round(decZoom * 100)}%)`, hint: 'Ctrl+0', disabled: decZoom === 1, onSelect: () => setDecZoom(1) },
       ],
     },
     {

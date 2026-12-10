@@ -6,7 +6,13 @@ namespace DbStudio.Host;
 /// <summary>confirm() / alert() of the UI, in the app's own colours (light or dark, like the page).</summary>
 internal sealed class MessageDialog : Form
 {
-    private readonly bool _boolDark = IsDark();
+    /// <summary>Colors of the theme chosen in the page (View > Theme). Null = follow Windows.</summary>
+    internal sealed record Palette(bool Dark, Color Panel, Color Footer, Color Border, Color Text, Color Accent, Color OnAccent, Color Hover);
+
+    /// <summary>Set by MainForm when the page reports its theme.</summary>
+    internal static Palette? Theme { get; set; }
+
+    private readonly bool _boolDark = Theme?.Dark ?? IsDark();
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr ptrWindow, int intAttribute, ref int intValue, int intSize);
@@ -29,6 +35,11 @@ internal sealed class MessageDialog : Form
         var objAccentHover = Hex(_boolDark ? 0x6AA5E3 : 0x2A70BF);
         var objOnAccent = Hex(_boolDark ? 0x0F1318 : 0xFFFFFF);
         var objHover = Hex(_boolDark ? 0x222A35 : 0xE3E8EF);
+        if (Theme is { } objTheme)
+        {
+            (objPanel, objFooter, objBorder, objText) = (objTheme.Panel, objTheme.Footer, objTheme.Border, objTheme.Text);
+            (objAccent, objAccentHover, objOnAccent, objHover) = (objTheme.Accent, objTheme.Accent, objTheme.OnAccent, objTheme.Hover);
+        }
 
         Text = "DbStudio";
         Font = new Font("Segoe UI", 10F);

@@ -46,7 +46,7 @@ function MenuRows({ arrItems, onClose, boolFlip, boolUp }: { arrItems: MenuItem[
               {objItem.items && <span className="ml-auto pl-6 text-[10px] text-muted">▶</span>}
             </button>
             {boolSub && intOpen === intIndex && (
-              <div role="menu" className={`absolute z-10 ${PANEL} ${boolFlip ? 'right-full' : 'left-full'} ${boolUp ? 'bottom-0' : '-top-1'}`}>
+              <div role="menu" ref={keepOnScreen} className={`absolute z-10 ${PANEL} ${boolFlip ? 'right-full' : 'left-full'} ${boolUp ? 'bottom-0' : '-top-1'}`}>
                 <MenuRows arrItems={objItem.items!} onClose={onClose} boolFlip={boolFlip} boolUp={boolUp} />
               </div>
             )}
@@ -55,6 +55,16 @@ function MenuRows({ arrItems, onClose, boolFlip, boolUp }: { arrItems: MenuItem[
       })}
     </>
   );
+}
+
+/** A long submenu (themes, fonts) in a short window: moved up / down until it fits. */
+function keepOnScreen(objMenu: HTMLDivElement | null) {
+  if (!objMenu) return;
+  objMenu.style.transform = '';
+  const objRect = objMenu.getBoundingClientRect();
+  const intOver = objRect.bottom - (window.innerHeight - 4);
+  const intShift = intOver > 0 ? -Math.min(intOver, objRect.top - 4) : objRect.top < 4 ? 4 - objRect.top : 0;
+  if (intShift) objMenu.style.transform = `translateY(${intShift}px)`;
 }
 
 /** Right-click menu at a screen position. Closes on a pick, an outside click, Escape, scroll or resize. */

@@ -21,6 +21,9 @@
   --syn-string: #8A4B08;
   --syn-number: #0E7C66;
   --syn-name: #7B3FB0;
+  /* theme.ts overrides these two (View > Font) and, for a chosen theme, the colors above */
+  --ui-font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --code-font: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
   color-scheme: light;
 }
 
@@ -58,8 +61,8 @@
   --color-success: var(--success);
   --color-env-amber: var(--env-amber);
   --color-hover: var(--hover);
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  --font-sans: var(--ui-font);
+  --font-mono: var(--code-font);
 }
 
 html, body, #root { height: 100%; margin: 0; }
@@ -88,7 +91,7 @@ input, select, textarea { user-select: text; }
 .monaco-hover .hover-contents p { margin: 0 !important; }
 .monaco-hover .hover-row:not(:first-child):not(:empty) { border-top: 1px solid var(--line) !important; }
 /* A table card is as wide as its rows: name and type never wrap, the comment column wraps at a readable width. */
-.monaco-hover table { border-collapse: collapse; margin: 2px 0 1px; min-width: 220px; font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; font-size: 12px; }
+.monaco-hover table { border-collapse: collapse; margin: 2px 0 1px; min-width: 220px; font-family: var(--code-font); font-size: 12px; }
 .monaco-hover th { padding: 0 14px 2px 0; text-align: left; font-weight: 500; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
 .monaco-hover td { padding: 1px 14px 1px 0; white-space: nowrap; line-height: 17px; vertical-align: top; }
 .monaco-hover td:last-child, .monaco-hover th:last-child { padding-right: 2px; }
@@ -97,9 +100,8 @@ input, select, textarea { user-select: text; }
 .monaco-hover:has(table) p { width: 0; min-width: 100%; }
 .monaco-hover td strong { color: var(--accent); }
 /* type in green, NOT NULL / PRIMARY KEY in blue */
-.monaco-hover code { padding: 0 !important; background: transparent !important; color: #0E7C66; font-size: 12px; }
+.monaco-hover code { padding: 0 !important; background: transparent !important; color: var(--syn-number); font-size: 12px; }
 .monaco-hover em { font-style: normal; font-size: 10.5px; color: var(--accent); margin-left: 4px; }
-@media (prefers-color-scheme: dark) { .monaco-hover code { color: #6FD0B5; } }
 
 /* Suggestion list and its details pane: the app's panels (rounded, own colors), not Monaco's square boxes. */
 .monaco-editor .suggest-widget { border-radius: 8px !important; border: 1px solid var(--line) !important; overflow: hidden; box-shadow: 0 10px 28px rgb(0 0 0 / .28) !important; }
@@ -116,7 +118,7 @@ input, select, textarea { user-select: text; }
   color: var(--muted); border-bottom: 1px solid var(--line); }
 .suggest-details td { padding: 3px 14px 3px 0; line-height: 19px; vertical-align: top; color: var(--muted); border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
 .suggest-details tr:last-child td { border-bottom: 0; }
-.suggest-details td:first-child { white-space: nowrap; color: var(--fg); font-weight: 500; font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace; }
+.suggest-details td:first-child { white-space: nowrap; color: var(--fg); font-weight: 500; font-family: var(--code-font); }
 .suggest-details td:last-child, .suggest-details th:last-child { padding-right: 0; }
 .suggest-details td strong, .suggest-details .docs p strong { color: var(--accent); }
 .suggest-details .docs code { padding: 0 !important; background: transparent !important; color: var(--syn-number); font-size: 13px; }

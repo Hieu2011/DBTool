@@ -104,56 +104,6 @@ monaco.languages.registerTokensProviderFactory('pgsql', {
   create: async () => withFunctionCalls((await import('monaco-editor/languages/definitions/pgsql/pgsql.js')).language),
 });
 
-const objBase = {
-  light: { bg: '#FBFCFD', fg: '#1C232E', line: '#EEF1F5', select: '#CFE0F5', gutter: '#8A93A1' },
-  dark: { bg: '#161B22', fg: '#D8DEE7', line: '#1D232C', select: '#264B73', gutter: '#5D6775' },
-};
-
-monaco.editor.defineTheme('dbstudio-light', {
-  base: 'vs',
-  inherit: true,
-  rules: [
-    { token: 'keyword', foreground: '1F5FA8', fontStyle: 'bold' },
-    { token: 'string', foreground: '8A4B08' },
-    { token: 'string.sql', foreground: '8A4B08' }, // the base theme paints SQL strings pure red
-    { token: 'number', foreground: '0E7C66' },
-    { token: 'predefined', foreground: 'A3278F' }, // function calls
-    { token: 'predefined.sql', foreground: 'A3278F' },
-    { token: 'comment', foreground: '7A8594', fontStyle: 'italic' },
-  ],
-  colors: {
-    'editor.background': objBase.light.bg,
-    'editor.foreground': objBase.light.fg,
-    'editor.lineHighlightBackground': objBase.light.line,
-    'editor.selectionBackground': objBase.light.select,
-    'editorLineNumber.foreground': objBase.light.gutter,
-  },
-});
-
-monaco.editor.defineTheme('dbstudio-dark', {
-  base: 'vs-dark',
-  inherit: true,
-  rules: [
-    { token: 'keyword', foreground: '7DB3F0', fontStyle: 'bold' },
-    { token: 'string', foreground: 'E3B072' },
-    { token: 'string.sql', foreground: 'E3B072' }, // the base theme paints SQL strings pure red
-    { token: 'number', foreground: '6FD0B5' },
-    { token: 'predefined', foreground: 'E79AD3' }, // function calls
-    { token: 'predefined.sql', foreground: 'E79AD3' },
-    { token: 'comment', foreground: '6B7584', fontStyle: 'italic' },
-  ],
-  colors: {
-    'editor.background': objBase.dark.bg,
-    'editor.foreground': objBase.dark.fg,
-    'editor.lineHighlightBackground': objBase.dark.line,
-    'editor.selectionBackground': objBase.dark.select,
-    'editorLineNumber.foreground': objBase.dark.gutter,
-  },
-});
-
-const objMedia = window.matchMedia('(prefers-color-scheme: dark)');
-const applyTheme = () => monaco.editor.setTheme(objMedia.matches ? 'dbstudio-dark' : 'dbstudio-light');
-applyTheme();
-objMedia.addEventListener('change', applyTheme);
+// Colors: theme.ts defines and sets the editor theme from the app palette.
 
 export { monaco };

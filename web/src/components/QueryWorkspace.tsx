@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { monaco } from '../monaco';
+import { codeFont } from '../theme';
 import { api, ApiError } from '../api';
 import { showToast } from '../toast';
 import { metadataFor, registerSqlCompletion, schemaLoaderFor } from '../sql/completion';
@@ -268,7 +269,7 @@ export function QueryWorkspace({
       automaticLayout: true,
       showFoldingControls: 'always',
       minimap: { enabled: false },
-      fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
+      fontFamily: codeFont(),
       fontSize: 13,
       lineHeight: 20,
       tabSize: 2,

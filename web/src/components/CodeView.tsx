@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { monaco } from '../monaco';
+import { codeFont } from '../theme';
 
 /** Read-only text with syntax colors (documents as JSON...). Fills its parent. */
 export function CodeView({ strText, strLanguage }: { strText: string; strLanguage: string }) {
@@ -13,7 +14,7 @@ export function CodeView({ strText, strLanguage }: { strText: string; strLanguag
       multiCursorModifier: 'ctrlCmd', // Alt + drag = column block
       automaticLayout: true,
       minimap: { enabled: false },
-      fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, monospace',
+      fontFamily: codeFont(),
       fontSize: 13,
       lineHeight: 20,
       scrollBeyondLastLine: false,
