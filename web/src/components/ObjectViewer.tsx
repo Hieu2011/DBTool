@@ -445,7 +445,7 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
       const objInfo = await api.routineInfo(objConnection.id, objObject);
       for (const objParameter of objInfo.parameters) dicTypes[objParameter.name.toLowerCase()] = objParameter.dataType;
     } catch { /* the types written in the code are used */ }
-    onOpenSql(debugScript(strCode, dialectOf(objConnection.kind) !== 'oracle', `${strSchema}.${strName}`, dicTypes) ?? strCode, false);
+    onOpenSql(debugScript(strCode, dialectOf(objConnection.kind) !== 'oracle', `${strSchema}.${strName}`, dicTypes, strSchema) ?? strCode, false);
   };
 
   const objDetail = objState.status === 'done' ? objState.detail : undefined;

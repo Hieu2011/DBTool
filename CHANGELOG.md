@@ -3,6 +3,13 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.21 — 2026-12-10
+
+- Open in editor của procedure / function: sinh script chạy trần được để debug từng câu (bôi chạy từng CTE), không còn lỗi cú pháp ở `IF` / `RAISE`
+- Tham số được thay bằng giá trị mặc định hoặc giá trị mẫu, biến được thay bằng biểu thức gán cho nó, tên gốc ghi trong comment ngay cạnh
+- Code thủ tục (`IF`, gán biến, `RETURN`, cursor rỗng) giữ lại dạng comment; có `INSERT` / `UPDATE` / `DELETE` thì cảnh báo ở đầu script
+- Oracle: script tự đặt schema của store nên không còn ORA-00942 với bảng viết không kèm schema
+
 ## 1.1.20 — 2026-12-10
 
 - View → Theme: 10 bộ màu (System, Light, Paper, Solar Light, Dark, Midnight, Nord, Mocha, Forest, Graphite), đổi ngay cả màu tô SQL trong editor

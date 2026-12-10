@@ -91,7 +91,9 @@ interface StatementRun { sql: string; result?: QueryResult; error?: QueryError; 
 
 /** A statement that adds, changes or removes objects: the object lists are stale after it. */
 const changesObjects = (strSql: string) =>
-  /^\s*(create|alter|drop|rename|comment)\b/i.test(strSql) || /\.\s*(createCollection|drop|renameCollection|createIndex|dropIndex)\s*\(/.test(strSql);
+  // Not session settings, not a pg_temp debug copy of a routine: the tree does not show those.
+  (/^\s*(create|alter(?!\s+(session|system)\b)|drop|rename|comment)\b/i.test(strSql)
+    && !/^\s*create\s+(or\s+replace\s+)?(function|procedure)\s+pg_temp\./i.test(strSql)) || /\.\s*(createCollection|drop|renameCollection|createIndex|dropIndex)\s*\(/.test(strSql);
 
 const pad2 = (intValue: number) => String(intValue).padStart(2, '0');
 /** Run time the way DBeaver writes it: 0.012s. */
