@@ -3,6 +3,10 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.22 — 2026-12-10
+
+- Open in editor của procedure / function: tham số chuỗi, mảng không có giá trị mặc định giờ điền `NULL` thay cho `'text'` / `1`, hết lỗi `22P02` khi store ép chuỗi sang danh sách id
+
 ## 1.1.21 — 2026-12-10
 
 - Open in editor của procedure / function: sinh script chạy trần được để debug từng câu (bôi chạy từng CTE), không còn lỗi cú pháp ở `IF` / `RAISE`

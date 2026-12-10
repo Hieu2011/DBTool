@@ -178,8 +178,9 @@ function sampleSql(objParameter: SourceParameter, strCatalogType: string | undef
     const strToday = `${dtNow.getFullYear()}-${String(dtNow.getMonth() + 1).padStart(2, '0')}-${String(dtNow.getDate()).padStart(2, '0')}`;
     return boolPg ? `'${strToday}'::${strType === 'date' ? 'date' : 'timestamp'}` : `TO_DATE('${strToday}', 'YYYY-MM-DD')`;
   }
-  if (/num|int|dec|float|double|real|serial|money/.test(strType)) return '1';
-  return "'text'";
+  if (/num|int|dec|float|double|real|serial|money/.test(strType) && !strType.includes('[')) return '1';
+  // Text: NULL casts to anything; a made-up word fails where the routine parses it ('1,2' as ids).
+  return boolPg ? `NULL::${/char|text/.test(strType) ? 'text' : strType}` : 'NULL';
 }
 
 function dedent(strText: string) {
