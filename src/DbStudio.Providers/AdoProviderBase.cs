@@ -24,7 +24,32 @@ public abstract partial class AdoProviderBase : IDbProvider
     /// <summary>schema, table, estimated rows: read from statistics, never a COUNT(*). Null = not supported.</summary>
     protected virtual string? RowCountsSql => null;
 
+    /// <summary>Same columns, run when RowCountsSql fails (a feature the server lacks, a timeout). Null = none.</summary>
+    protected virtual string? RowCountsFallbackSql => null;
+
     protected virtual string PrepareSql(string strSql) => strSql;
+
+    /// <summary>count(*) of the given small tables, a batch per round trip, 30 s in all. A failed batch keeps the estimates.</summary>
+    private static async Task CountSmallTablesAsync(DbConnection objConn, List<TableMeta> lstSmall, CancellationToken objCancelToken)
+    {
+        static string Quote(string strName) => '"' + strName.Replace("\"", "\"\"") + '"';
+        var objClock = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var arrBatch in lstSmall.Chunk(50))
+        {
+            if (objClock.ElapsedMilliseconds > 30_000) return;
+            try
+            {
+                await using var objCmd = objConn.CreateCommand();
+                objCmd.CommandText = string.Join(" UNION ALL ",arrBatch.Select((objTable, intIndex) =>
+                    $"SELECT {intIndex}, count(*) FROM {Quote(objTable.Schema)}.{Quote(objTable.Name)}"));
+                objCmd.CommandTimeout = 10;
+                await using var objReader = await objCmd.ExecuteReaderAsync(objCancelToken);
+                while (await objReader.ReadAsync(objCancelToken))
+                    arrBatch[Convert.ToInt32(objReader.GetValue(0))].Rows = Convert.ToInt64(objReader.GetValue(1));
+            }
+            catch (DbException) { }
+        }
+    }
 
     protected virtual object? ReadValue(DbDataReader objReader, int intOrdinal) => objReader.GetValue(intOrdinal);
 
@@ -295,24 +320,30 @@ public abstract partial class AdoProviderBase : IDbProvider
         }
 
         // Row estimates are a nicety: no statistics or no privilege just leaves them out.
-        if (RowCountsSql is { } strRowsSql)
+        var dicTables = lstTables.ToDictionary(objTable => (objTable.Schema, objTable.Name));
+        foreach (var strRowsSql in new[] { RowCountsSql, RowCountsFallbackSql })
         {
+            if (strRowsSql is null) continue;
             try
             {
-                var dicTables = lstTables.ToDictionary(objTable => (objTable.Schema, objTable.Name));
                 await using var objCmd = objConn.CreateCommand();
                 objCmd.CommandText = strRowsSql;
                 objCmd.CommandTimeout = 30;
                 BindParams(objCmd, ("schema", strSchema));
                 await using var objReader = await objCmd.ExecuteReaderAsync(objCancelToken);
+                List<TableMeta> lstSmall = [];
                 while (await objReader.ReadAsync(objCancelToken))
                 {
-                    if (objReader.IsDBNull(2)) continue;
-                    if (dicTables.TryGetValue((objReader.GetString(0), objReader.GetString(1)), out var objTable))
-                        objTable.Rows = Convert.ToInt64(objReader.GetValue(2));
+                    if (!dicTables.TryGetValue((objReader.GetString(0), objReader.GetString(1)), out var objTable)) continue;
+                    if (!objReader.IsDBNull(2)) objTable.Rows = Convert.ToInt64(objReader.GetValue(2));
+                    // Optional 4th column: small enough to count for real.
+                    if (objReader.FieldCount > 3 && !objReader.IsDBNull(3) && objReader.GetBoolean(3)) lstSmall.Add(objTable);
                 }
+                await objReader.DisposeAsync();
+                await CountSmallTablesAsync(objConn, lstSmall, objCancelToken);
+                break;
             }
-            catch (DbException) { }
+            catch (DbException) { } // try the fallback
         }
 
         // Autocomplete only needs the tables: a failure here must not cost the user that.

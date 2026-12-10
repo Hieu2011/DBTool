@@ -11,6 +11,9 @@ const TODAY = '$CURRENT_YEAR-$CURRENT_MONTH-$CURRENT_DATE';
 const MONTH_START = '$CURRENT_YEAR-$CURRENT_MONTH-01';
 const FROM = 'FROM ${1:table} ${2:T}';
 
+// Comment head of a routine; tab stops 8 and 9 so they come after the signature.
+const HEADER = ['  -- Author : ${8:name}', '  -- Created: ' + TODAY, '  -- ${9:description}'];
+
 const item = (strPrefix: string, strName: string, ...arrLines: string[]): BuiltinSnippet => ({ prefix: strPrefix, name: strName, body: arrLines.join('\n') });
 
 // Written the same way on both.
@@ -62,6 +65,15 @@ const ORACLE: BuiltinSnippet[] = [
   item('dbout', 'DBMS_OUTPUT.PUT_LINE', "DBMS_OUTPUT.PUT_LINE(${1:'text'});$0"),
   item('forl', 'FOR … IN (SELECT …) LOOP', 'FOR r IN (SELECT ${1:*} FROM ${2:table}) LOOP', '  ${0:NULL;}', 'END LOOP;'),
   item('callcur', 'Call a procedure that returns a cursor', 'BEGIN', '  ${1:schema.procedure}(${2:arguments, }:cur);', 'END;$0'),
+  item('addcol', 'ALTER TABLE … ADD column', 'ALTER TABLE ${1:TABLE_NAME} ADD (${2:COLUMN_NAME} ${3:VARCHAR2(100)});',
+    "COMMENT ON COLUMN ${1:TABLE_NAME}.${2:COLUMN_NAME} IS '${4:comment}';$0"),
+  item('crtab', 'CREATE TABLE', 'CREATE TABLE ${1:TABLE_NAME} (', '  ${2:ID} NUMBER(18) NOT NULL,', '  ${3:NAME} VARCHAR2(200),', '  ISDELETED NUMBER(1) DEFAULT 0 NOT NULL,',
+    '  CREATEDUSER VARCHAR2(50),', '  CREATEDDATE DATE DEFAULT SYSDATE NOT NULL,', '  CONSTRAINT PK_${1:TABLE_NAME} PRIMARY KEY (${2:ID})', ');',
+    "COMMENT ON TABLE ${1:TABLE_NAME} IS '${4:comment}';$0"),
+  item('crfn', 'CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION ${1:FUNCTION_NAME} (', '  ${2:V_ID} IN ${3:NUMBER}', ') RETURN ${4:NUMBER}', 'IS', ...HEADER,
+    '  V_RESULT ${4:NUMBER};', 'BEGIN', '  ${0:NULL;}', '  RETURN V_RESULT;', 'END;'),
+  item('crproc', 'CREATE PROCEDURE (store) that returns a cursor', 'CREATE OR REPLACE PROCEDURE ${1:PROCEDURE_NAME} (', '  ${2:V_ID} IN ${3:NUMBER},', '  V_OUT OUT SYS_REFCURSOR', ')', 'IS',
+    ...HEADER, 'BEGIN', '  OPEN V_OUT FOR', '    ${0:SELECT 1 FROM DUAL};', 'END;'),
 ];
 
 const PGSQL: BuiltinSnippet[] = [
@@ -86,6 +98,15 @@ const PGSQL: BuiltinSnippet[] = [
   item('dbout', 'RAISE NOTICE', "RAISE NOTICE '${1:value: %}', ${2:v_value};$0"),
   item('explain', 'EXPLAIN ANALYZE', 'EXPLAIN (ANALYZE, BUFFERS)', '${0:SELECT 1};'),
   item('callcur', 'Call a function that returns a cursor', 'SELECT ${1:schema.function}(${2:arguments});$0'),
+  item('addcol', 'ALTER TABLE … ADD COLUMN', 'ALTER TABLE ${1:TABLE_NAME} ADD COLUMN ${2:COLUMN_NAME} ${3:VARCHAR(100)};',
+    "COMMENT ON COLUMN ${1:TABLE_NAME}.${2:COLUMN_NAME} IS '${4:comment}';$0"),
+  item('crtab', 'CREATE TABLE', 'CREATE TABLE ${1:TABLE_NAME} (', '  ${2:ID} BIGINT NOT NULL,', '  ${3:NAME} VARCHAR(200),', '  ISDELETED SMALLINT DEFAULT 0 NOT NULL,',
+    '  CREATEDUSER VARCHAR(50),', '  CREATEDDATE TIMESTAMP DEFAULT LOCALTIMESTAMP NOT NULL,', '  CONSTRAINT PK_${1:TABLE_NAME} PRIMARY KEY (${2:ID})', ');',
+    "COMMENT ON TABLE ${1:TABLE_NAME} IS '${4:comment}';$0"),
+  item('crfn', 'CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION ${1:SCHEMA.FUNCTION_NAME}(', '  ${2:V_ID} ${3:BIGINT}', ')', 'RETURNS ${4:INTEGER}', 'LANGUAGE PLPGSQL', 'AS \\$\\$', ...HEADER,
+    'DECLARE', '  V_RESULT ${4:INTEGER};', 'BEGIN', '  ${0:NULL;}', '  RETURN V_RESULT;', 'END;', '\\$\\$;'),
+  item('crproc', 'CREATE FUNCTION (store) that returns a cursor', 'CREATE OR REPLACE FUNCTION ${1:SCHEMA.FUNCTION_NAME}(', '  ${2:V_ID} ${3:BIGINT},', '  INOUT V_OUT REFCURSOR', ')',
+    'RETURNS REFCURSOR', 'LANGUAGE PLPGSQL', 'AS \\$\\$', ...HEADER, 'BEGIN', '  OPEN V_OUT FOR', '    ${0:SELECT 1};', 'END;', '\\$\\$;'),
 ];
 
 const MONGO: BuiltinSnippet[] = [
@@ -137,8 +158,8 @@ export function snippetLabel(objSnippet: { prefix: string; name: string; body: s
   return { label: objSnippet.prefix, detail: `  ${strLine.length > 64 ? `${strLine.slice(0, 63)}…` : strLine}`, description: objSnippet.name };
 }
 
-/** PostgreSQL style: everything in lower case but quoted text (date formats) and the $VARIABLES of the snippet syntax. */
-const lowerSql = (strBody: string) => strBody.replace(/'[^']*'|\$[A-Z_]+|[A-Z][A-Z_0-9]*/g, strPart => (/^['$]/.test(strPart) ? strPart : strPart.toLowerCase()));
+/** PostgreSQL style: everything in lower case but comments, quoted text (date formats) and the $VARIABLES of the snippet syntax. */
+const lowerSql = (strBody: string) => strBody.replace(/--[^\n]*|'[^']*'|\$[A-Z_]+|[A-Z][A-Z_0-9]*/g, strPart => (/^['$-]/.test(strPart) ? strPart : strPart.toLowerCase()));
 
 const BY_DIALECT: Record<SnippetDialect, BuiltinSnippet[]> = {
   oracle: [...SQL_COMMON, ...ORACLE],

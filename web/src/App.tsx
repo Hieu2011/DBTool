@@ -3,6 +3,7 @@ import { api } from './api';
 import type { Connection, DbObjectInfo, SchemaMetadata, Workspace } from './types';
 import { ConnectionList } from './components/ConnectionList';
 import { useConnectionFolders } from './useConnectionFolders';
+import { moveConnection } from './folders';
 import { Toaster } from './components/Toaster';
 import { ConnectionDialog, type DialogState } from './components/ConnectionDialog';
 import { FORMAT_ACTION, QueryWorkspace, type EditorHandle, type SessionState } from './components/QueryWorkspace';
@@ -52,6 +53,8 @@ export default function App() {
   const [strActiveTabId, setStrActiveTabId] = useState<string | null>(null);
   const [dicMetadata, setDicMetadata] = useState<Record<string, SchemaMetadata | undefined>>({});
   const [objDialog, setObjDialog] = useState<DialogState>(null);
+  // Folder a new connection was asked for in (sidebar folder row).
+  const refNewFolder = useRef<string | null>(null);
   const [strLoadError, setStrLoadError] = useState<string | null>(null);
   // Tabs with an uncommitted transaction: closing one asks first.
   const refTxTabIds = useRef(new Set<string>());
@@ -606,7 +609,7 @@ export default function App() {
         hsOpenIds={new Set(arrTabs.map(objTab => objTab.connectionId))}
         strError={strLoadError}
         onOpen={open}
-        onNew={() => setObjDialog({ mode: 'new' })}
+        onNew={strFolderId => { refNewFolder.current = strFolderId ?? null; setObjDialog({ mode: 'new' }); }}
         onEdit={objConnection => setObjDialog({ mode: 'edit', connection: objConnection })}
         onDelete={remove}
         intWidth={intSidebarWidth}
@@ -815,9 +818,13 @@ export default function App() {
       {objDialog && (
         <ConnectionDialog
           objState={objDialog}
-          onClose={() => setObjDialog(null)}
+          onClose={() => { refNewFolder.current = null; setObjDialog(null); }}
           onSaved={async objSaved => {
+            const strFolderId = objDialog.mode === 'new' ? refNewFolder.current : null;
+            refNewFolder.current = null;
             setObjDialog(null);
+            if (strFolderId && objFolders.folders.some(objItem => objItem.id === strFolderId))
+              setObjFolders(moveConnection(objFolders, objSaved.id, strFolderId));
             setDicMetadata(dicPrev => ({ ...dicPrev, [objSaved.id]: undefined }));
             await reload();
             open(objSaved.id);

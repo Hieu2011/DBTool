@@ -51,7 +51,9 @@ internal sealed class MainForm : Form
                 // Keep the browser profile out of the exe folder (it may be read-only).
                 var strDataDir = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DbStudio", "WebView2");
-                var objEnv = await CoreWebView2Environment.CreateAsync(null, strDataDir);
+                // GPU off: the GPU process alone held 85-175 MB; the page draws fine on the CPU.
+                var objOptions = new CoreWebView2EnvironmentOptions("--disable-gpu");
+                var objEnv = await CoreWebView2Environment.CreateAsync(null, strDataDir, objOptions);
                 await _objWeb.EnsureCoreWebView2Async(objEnv);
             }
             catch (WebView2RuntimeNotFoundException)

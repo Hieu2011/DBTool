@@ -592,7 +592,12 @@ export function ObjectViewer({ objConnection, objObject, boolActive, objMetadata
           <>
             <button className="btn ml-2" onClick={() => onOpenSql(strSelectAll, true)}>Open data</button>
             <button className="btn" onClick={countRows} disabled={strCount === 'Counting…'}>Count rows</button>
-            {strCount && <span className="truncate text-muted" title={strCount}>{strCount}</span>}
+            {strCount ? <span className="truncate text-muted" title={strCount}>{strCount}</span>
+              : intEstimate != null && (
+                <span className="truncate text-muted" title="Estimate from the database statistics; Count rows gives the exact number">
+                  ~{intEstimate.toLocaleString()} rows
+                </span>
+              )}
           </>
         )}
 

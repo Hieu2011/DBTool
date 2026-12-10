@@ -231,7 +231,6 @@ export function ObjectTree({
   const load = (boolRefresh: boolean) => {
     setStrState('loading');
     setDicSchemaState({});
-    setDicDetails({});
     loadMetadata(objConnection.id, boolRefresh).then(
       () => {
         setStrState('idle');
@@ -270,6 +269,15 @@ export function ObjectTree({
   // Objects that arrive (this tree's load or an editor's) make an older error stale.
   useEffect(() => {
     if (objMetadata) setStrState(strPrev => (strPrev === 'loading' ? strPrev : 'idle'));
+  }, [objMetadata]);
+
+  // The catalog was read again somewhere else (an editor ran DDL, menu Refresh): the detail folders are stale too.
+  const refSeenMetadata = useRef(objMetadata);
+  useEffect(() => {
+    const objSeen = refSeenMetadata.current;
+    refSeenMetadata.current = objMetadata;
+    // A schema merged in (same schemas, one more loaded) is not a refresh.
+    if (objSeen && objMetadata && (objMetadata.loadedSchemas?.length ?? 0) <= (objSeen.loadedSchemas?.length ?? 0)) setDicDetails({});
   }, [objMetadata]);
 
   const arrSchemas = useMemo(
@@ -406,7 +414,10 @@ export function ObjectTree({
 
       arrResult.push({
         kind: 'schema', key: strSchemaKey, depth: 0, label: strSchema, expanded: boolSchemaOpen, filtered: boolByObjects,
-        count: boolLoaded ? arrVisible.reduce((intSum, [, arrItems]) => intSum + arrItems.length, 0) : null,
+        // Tables only (collections on MongoDB); the other kinds have the number on their own folder.
+        count: boolLoaded
+          ? arrVisible.reduce((intSum, [strType, arrItems]) => intSum + (strType === 'TABLE' || strType === 'COLLECTION' ? arrItems.length : 0), 0)
+          : null,
       });
       if (!boolSchemaOpen) continue;
 
@@ -486,6 +497,13 @@ export function ObjectTree({
     <span className="text-muted">{boolExpanded ? <IconChevronDown intSize={12} /> : <IconChevronRight intSize={12} />}</span>
   );
   const noChevron = <span className="w-3 shrink-0" />;
+  // Same as Refresh of the connection row: the catalog is read again, so a dropped / new object shows.
+  const reloadButton = (
+    <button className="icon-btn icon-btn-sm h-5 min-w-5" aria-label="Reload" title="Reload the objects from the database" disabled={strState === 'loading'}
+      onClick={objEvent => { objEvent.stopPropagation(); load(true); }} onDoubleClick={objEvent => objEvent.stopPropagation()}>
+      <IconRefresh intSize={13} className={strState === 'loading' ? 'spin' : ''} />
+    </button>
+  );
 
   const renderRow = (objRow: TreeRow) => {
     if (objRow.kind === 'message') {
@@ -515,7 +533,8 @@ export function ObjectTree({
             {boolSchema ? <IconDatabase intSize={14} /> : <IconFolder intSize={14} />}
           </span>
           <span className={`truncate ${boolSchema ? 'font-medium' : ''} ${boolEmpty ? 'text-muted' : ''}`}>{objRow.label}</span>
-          <span className="ml-auto shrink-0 pl-2 text-[11px] tabular-nums text-muted">{objRow.count?.toLocaleString()}</span>
+          <span className="ml-auto hidden shrink-0 pl-1 group-hover:flex">{reloadButton}</span>
+          <span className="ml-auto shrink-0 pl-2 text-[11px] tabular-nums text-muted group-hover:ml-0">{objRow.count?.toLocaleString()}</span>
         </>
       );
     }
@@ -540,6 +559,7 @@ export function ObjectTree({
             onClick={objEvent => { objEvent.stopPropagation(); onOpenObject(objObject); }}>
             <IconInfo intSize={13} />
           </button>
+          {reloadButton}
         </span>
         {objRow.item.rows != null && (
           <span className="ml-auto shrink-0 pl-2 text-[11px] tabular-nums text-muted group-hover:ml-0"

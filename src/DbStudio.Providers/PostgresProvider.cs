@@ -63,6 +63,22 @@ public sealed partial class PostgresProvider : AdoProviderBase
         ) t
         """;
 
+    // query_to_xml fails on a server built without libxml ("unsupported XML feature"): statistics, and the
+    // 4th column marks the small tables the caller counts itself.
+    protected override string RowCountsFallbackSql => """
+        SELECT n.nspname, c.relname,
+               NULLIF(GREATEST(c.reltuples::bigint, COALESCE(s.n_live_tup, 0)), 0),
+               c.relkind IN ('r', 'm') AND pg_relation_size(c.oid) <= 4194304
+                   AND has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT')
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        LEFT JOIN pg_stat_all_tables s ON s.relid = c.oid
+        WHERE c.relkind IN ('r', 'p', 'm')
+          AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+          AND n.nspname NOT LIKE 'pg_toast%'
+          AND n.nspname NOT LIKE 'pg_temp%'
+        """;
+
     /// <summary>RAISE NOTICE / INFO / WARNING of the running statement.</summary>
     protected override IDisposable? CaptureMessages(DbConnection objConn, List<string> lstMessages)
     {

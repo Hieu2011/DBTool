@@ -55,6 +55,8 @@ const AFTER_TABLE_KEYWORD =/\b(from|join|update|into)\s+[\w$#."]*$/i;
 const MAX_PARSED_LENGTH = 20_000;
 /** A parse that takes longer (ANTLR warming up) is answered by the regex rules. */
 const PARSE_TIMEOUT_MS = 1200;
+/** Nobody typing for this long: the parser worker goes (its caches hold 30-40 MB), the next keystroke starts a new one. */
+const WORKER_IDLE_MS = 120_000;
 
 export const unquote = (strValue: string) => strValue.replace(/"/g, '').toLowerCase();
 
@@ -118,6 +120,8 @@ let objWorker: Worker | null = null;
 let intNextId = 1;
 const dicPending = new Map<number, (objAnalysis: SqlAnalysis | null) => void>();
 const hsWarm = new Set<ParserDialect>();
+/** Dialects whose warm-up is done: only then is the parser faster than its timeout. */
+const hsReady = new Set<ParserDialect>();
 
 function worker(): Worker | null {
   if (objWorker) return objWorker;
@@ -135,11 +139,32 @@ function worker(): Worker | null {
   return objWorker;
 }
 
-/** Null when the parser has no answer in time. */
-function analyze(strDialect: ParserDialect, strSql: string, intLine: number, intColumn: number, intTimeoutMs = PARSE_TIMEOUT_MS) {
+let intIdleTimer: number | undefined;
+
+/** Ends the worker once it has been idle; requests still waiting push the end back. */
+function restWhenIdle() {
+  clearTimeout(intIdleTimer);
+  intIdleTimer = window.setTimeout(() => {
+    if (dicPending.size > 0) return restWhenIdle();
+    objWorker?.terminate();
+    objWorker = null;
+    hsWarm.clear();
+    hsReady.clear();
+  }, WORKER_IDLE_MS);
+}
+
+/** Null when the parser has no answer in time, or is still warming up (the regex rules answer at once). */
+function analyze(strDialect: ParserDialect, strSql: string, intLine: number, intColumn: number) {
+  // A worker started after a rest is cold again.
+  warmUp(strDialect);
+  return hsReady.has(strDialect) ? post(strDialect, strSql, intLine, intColumn, PARSE_TIMEOUT_MS) : Promise.resolve(null);
+}
+
+function post(strDialect: ParserDialect, strSql: string, intLine: number, intColumn: number, intTimeoutMs: number) {
   return new Promise<SqlAnalysis | null>(fnResolve => {
     const objTarget = worker();
     if (!objTarget) return fnResolve(null);
+    restWhenIdle();
     const intId = intNextId++;
     const intTimer = setTimeout(() => { dicPending.delete(intId); fnResolve(null); }, intTimeoutMs);
     dicPending.set(intId, objAnalysis => { clearTimeout(intTimer); fnResolve(objAnalysis); });
@@ -153,8 +178,9 @@ function warmUp(strDialect: ParserDialect) {
   if (hsWarm.has(strDialect)) return;
   hsWarm.add(strDialect);
   const strSql = 'select a.id, b.name from t a join u b on b.id = a.id where a.x = 1 and b.y in (1, 2) order by 1';
-  void analyze(strDialect, strSql, 1, 8, 30_000)
-    .then(() => analyze(strDialect, strSql, 1, strSql.indexOf('where') + 7, 30_000));
+  void post(strDialect, strSql, 1, 8, 30_000)
+    .then(() => post(strDialect, strSql, 1, strSql.indexOf('where') + 7, 30_000))
+    .then(() => { if (hsWarm.has(strDialect)) hsReady.add(strDialect); });
 }
 
 /** The statement being typed at intOffset, with the cursor's 1-based line / column inside it. */

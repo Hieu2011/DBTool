@@ -85,8 +85,29 @@ export interface EditorHandle {
 }
 
 /** Outcome of one statement: a result or an error. */
-// clientMs: the whole request as the UI saw it (server time + transfer + parsing).
-interface StatementRun { sql: string; result?: QueryResult; error?: QueryError; clientMs?: number }
+// clientMs: the whole request as the UI saw it (server time + transfer + parsing); at: when it was sent.
+interface StatementRun { sql: string; result?: QueryResult; error?: QueryError; clientMs?: number; at?: number }
+
+/** A statement that adds, changes or removes objects: the object lists are stale after it. */
+const changesObjects = (strSql: string) =>
+  /^\s*(create|alter|drop|rename|comment)\b/i.test(strSql) || /\.\s*(createCollection|drop|renameCollection|createIndex|dropIndex)\s*\(/.test(strSql);
+
+const pad2 = (intValue: number) => String(intValue).padStart(2, '0');
+/** Run time the way DBeaver writes it: 0.012s. */
+const seconds = (intMs: number) => `${(intMs / 1000).toFixed(3)}s`;
+/** on 2026-12-09 at 15:02:31 */
+const ranAt = (lngAt: number) => {
+  const dtAt = new Date(lngAt);
+  return `on ${dtAt.getFullYear()}-${pad2(dtAt.getMonth() + 1)}-${pad2(dtAt.getDate())} at ${pad2(dtAt.getHours())}:${pad2(dtAt.getMinutes())}:${pad2(dtAt.getSeconds())}`;
+};
+/** "200 rows fetched" / "3 rows updated" / "done". */
+const outcome = (strSql: string, objResult: QueryResult) => {
+  if (objResult.columns.length > 0) return `${objResult.rows.length.toLocaleString()} row${objResult.rows.length === 1 ? '' : 's'} fetched${objResult.truncated ? '+' : ''}`;
+  if (objResult.recordsAffected < 0) return 'done';
+  const strVerb = /^\s*(insert|update|delete|merge)\b/i.exec(strSql)?.[1].toLowerCase();
+  const strDone = strVerb === 'insert' ? 'inserted' : strVerb === 'update' ? 'updated' : strVerb === 'delete' ? 'deleted' : strVerb === 'merge' ? 'merged' : 'affected';
+  return `${objResult.recordsAffected.toLocaleString()} row${objResult.recordsAffected === 1 ? '' : 's'} ${strDone}`;
+};
 
 type RunState =
   | { status: 'idle' }
@@ -451,6 +472,20 @@ export function QueryWorkspace({
   };
   refExplain.current = explain;
 
+  // DDL ran in an open transaction: the object lists reload at Commit.
+  const refDdlPending = useRef(false);
+  /** Objects changed: the tree and the suggestions read the catalog again, with the schemas they had loaded. */
+  const reloadObjects = () => {
+    if (!objMetadata) return;
+    const arrLoaded = objMetadata.loadedSchemas ?? [];
+    refLoadMetadata.current(objConnection.id, true)
+      .then(async objFresh => {
+        for (const strSchema of arrLoaded)
+          if (objFresh.schemas && !objFresh.loadedSchemas?.includes(strSchema)) await refLoadMetadata.current(objConnection.id, false, strSchema);
+      })
+      .catch(() => {});
+  };
+
   const execute = async (boolAll: boolean) => {
     const objEditor = refEditor.current;
     const objModel = objEditor?.getModel();
@@ -517,12 +552,12 @@ export function QueryWorkspace({
         api.addHistory(objConnection.id, objStatement.text, objResult.elapsedMs,
           objResult.columns.length > 0 ? objResult.rows.length : objResult.recordsAffected >= 0 ? objResult.recordsAffected : null,
           null).catch(() => {});
-        arrDone.push({ sql: objStatement.text, result: objResult, clientMs: Math.round(performance.now() - decSentAt) });
-        for (const objMore of objResult.more ?? []) arrDone.push({ sql: objStatement.text, result: objMore }); // one tab per cursor
+        arrDone.push({ sql: objStatement.text, result: objResult, clientMs: Math.round(performance.now() - decSentAt), at: lngStatementAt });
+        for (const objMore of objResult.more ?? []) arrDone.push({ sql: objStatement.text, result: objMore, at: lngStatementAt }); // one tab per cursor
       } catch (objEx) {
         const objError = toQueryError(objEx);
         api.addHistory(objConnection.id, objStatement.text, Date.now() - lngStatementAt, null, objError.message).catch(() => {});
-        arrDone.push({ sql: objStatement.text, error: objError });
+        arrDone.push({ sql: objStatement.text, error: objError, at: lngStatementAt });
         if (objError.position) {
           const objStart = objModel.getPositionAt(intSourceOffset + objStatement.start + objError.position - 1);
           const objWord = objModel.getWordAtPosition(objStart);
@@ -540,6 +575,11 @@ export function QueryWorkspace({
     }
 
     if (arrDone.some(objItem => objItem.result)) setStrSession('open'); // the first statement connects a closed tab
+    if (arrDone.some(objItem => objItem.result && changesObjects(objItem.sql))) {
+      // PostgreSQL DDL inside a transaction shows to others only after Commit.
+      if (boolAutoCommit || objConnection.kind !== 'PostgreSql') reloadObjects();
+      else refDdlPending.current = true;
+    }
     // A MongoDB standalone has no transactions: nothing was opened, go back to auto-commit.
     if (arrDone.some(objItem => objItem.error?.code === 'TransactionsUnavailable')) setBoolAutoCommit(true);
     else if (!boolAutoCommit) setBoolTxOpen(true); // also after an error: the transaction stays open
@@ -566,6 +606,8 @@ export function QueryWorkspace({
     try {
       await (boolCommit ? api.commit(strSessionId) : api.rollback(strSessionId));
       setBoolTxOpen(false);
+      if (boolCommit && refDdlPending.current) reloadObjects();
+      refDdlPending.current = false;
     } catch (objEx) {
       showError(boolCommit ? 'COMMIT' : 'ROLLBACK', objEx);
     }
@@ -890,9 +932,9 @@ export function QueryWorkspace({
                         : <span className="font-mono font-semibold" title={objItem.sql.slice(0, 300)}>{runTitle(objItem.sql)}</span>}
                       <span className={objItem.error ? 'text-danger' : 'text-muted'}>
                         {' · '}
-                        {objItem.error ? 'failed' : !objItem.result ? '' : hasGrid(objItem) ? `${objItem.result.rows.length.toLocaleString()} rows${objItem.result.truncated ? '+' : ''}`
-                          : objItem.result.recordsAffected >= 0 ? `${objItem.result.recordsAffected.toLocaleString()} row${objItem.result.recordsAffected === 1 ? '' : 's'} affected` : 'done'}
-                        {objItem.result && ` · ${objItem.result.elapsedMs.toLocaleString()} ms`}
+                        {objItem.error ? 'failed' : !objItem.result ? '' : outcome(objItem.sql, objItem.result)}
+                        {objItem.result && ` - ${seconds(objItem.clientMs ?? objItem.result.elapsedMs)}`}
+                        {objItem.at !== undefined && `, ${ranAt(objItem.at)}`}
                       </span>
                     </p>
                     {objItem.error && (
@@ -934,20 +976,23 @@ export function QueryWorkspace({
           <>
             <span>
               {objActiveResult.columns.length > 0
-                ? `${objActiveResult.rows.length.toLocaleString()} rows`
-                : `${Math.max(objActiveResult.recordsAffected, 0).toLocaleString()} rows affected`}
-              {objActiveResult.truncated && ` read first (more rows exist: scroll to the end or use More rows)`}
+                ? `${objActiveResult.rows.length.toLocaleString()} row${objActiveResult.rows.length === 1 ? '' : 's'} fetched`
+                : outcome(objActiveRun?.sql ?? '', objActiveResult)}
+              {objActiveResult.truncated && ` first (more rows exist: scroll to the end or use More rows)`}
             </span>
+            {/* DBeaver's wording: 0.012s (0.002s fetch), on 2026-12-09 at 15:02:31; the full split is in the tooltip */}
             {objActiveRun?.clientMs === undefined || objActiveResult.executeMs == null || objActiveResult.fetchMs == null
-              ? <span>{objActiveResult.elapsedMs.toLocaleString()} ms</span>
+              ? <span className="tabular-nums">{seconds(objActiveResult.elapsedMs)}{objActiveRun?.at !== undefined && `, ${ranAt(objActiveRun.at)}`}</span>
               : (
-                <span className="tabular-nums" title={'execute: until the database answered (first row ready)\nfetch: reading the rows from the database\napp: sending the rows to the window and parsing them\nrender: drawing the grid'}>
-                  {(objActiveRun.clientMs + (objPaint?.run === objActiveRun ? objPaint.ms : 0)).toLocaleString()} ms
-                  <span className="text-muted">
-                    {` (execute ${objActiveResult.executeMs.toLocaleString()} · fetch ${objActiveResult.fetchMs.toLocaleString()}`}
-                    {` · app ${Math.max(objActiveRun.clientMs - objActiveResult.executeMs - objActiveResult.fetchMs, 0).toLocaleString()}`}
-                    {objPaint?.run === objActiveRun && ` · render ${objPaint.ms.toLocaleString()}`})
-                  </span>
+                <span className="tabular-nums" title={[
+                  `execute ${objActiveResult.executeMs.toLocaleString()} ms: until the database answered (first row ready)`,
+                  `fetch ${objActiveResult.fetchMs.toLocaleString()} ms: reading the rows from the database`,
+                  `app ${Math.max(objActiveRun.clientMs - objActiveResult.executeMs - objActiveResult.fetchMs, 0).toLocaleString()} ms: sending the rows to the window and parsing them`,
+                  ...(objPaint?.run === objActiveRun ? [`render ${objPaint.ms.toLocaleString()} ms: drawing the grid`] : []),
+                ].join('\n')}>
+                  {seconds(objActiveRun.clientMs + (objPaint?.run === objActiveRun ? objPaint.ms : 0))}
+                  {` (${seconds(objActiveResult.fetchMs)} fetch)`}
+                  {objActiveRun.at !== undefined && `, ${ranAt(objActiveRun.at)}`}
                 </span>
               )}
           </>

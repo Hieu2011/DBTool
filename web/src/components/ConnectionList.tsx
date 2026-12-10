@@ -32,7 +32,8 @@ interface Props {
   onOpen: (strId: string) => void;
   /** The user opened this group without opening a tab: menu commands then target it. */
   onSelect: (strId: string) => void;
-  onNew: () => void;
+  /** strFolderId: the folder the new connection goes into. */
+  onNew: (strFolderId?: string) => void;
   onEdit: (objConnection: Connection) => void;
   onDelete: (objConnection: Connection) => void;
   /** Right-click menu: a new editor tab on the connection, and closing everything it has open. */
@@ -177,6 +178,7 @@ export function ConnectionList({
     const Glyph = glyphOf(objFolder.icon, false);
     return [
       { kind: 'header', label: objFolder.name },
+      { label: 'New connection here…', icon: <IconPlus intSize={14} />, onSelect: () => onNew(strId) },
       { label: 'New subfolder', icon: <IconFolderPlus intSize={14} />, onSelect: () => createFolder(strId) },
       { label: 'Rename', icon: <IconPencil intSize={14} />, onSelect: () => setObjEdit({ id: strId, name: objFolder.name }) },
       { label: 'Move to folder', items: moveEntries(objFolder.parentId, strTo => onFolders(moveFolder(objFolders, strId, strTo)), strId) },
@@ -324,7 +326,7 @@ export function ConnectionList({
           onClick={() => onFolders(setExpanded(objFolders, [strId], !objFolder.expanded))}
           onDoubleClick={() => setObjEdit({ id: strId, name: objFolder.name })}
           onContextMenu={objEvent => { objEvent.preventDefault(); setObjMenu({ x: objEvent.clientX, y: objEvent.clientY, id: strId, folder: true }); }}
-          className={`folder-row flex h-8 cursor-pointer items-center gap-1.5 pl-1.5 pr-2 hover:bg-hover ${boolEditing ? 'folder-new' : ''} ${strDrop === strId ? 'bg-hover outline outline-1 -outline-offset-1 outline-accent' : ''}`}
+          className={`folder-row group flex h-8 cursor-pointer items-center gap-1.5 pl-1.5 pr-2 hover:bg-hover ${boolEditing ? 'folder-new' : ''} ${strDrop === strId ? 'bg-hover outline outline-1 -outline-offset-1 outline-accent' : ''}`}
           style={strHex ? { boxShadow: `inset 3px 0 0 ${strHex}` } : undefined}
         >
           <span className="grid h-5 min-w-5 place-items-center text-muted">{objFolder.expanded ? <IconChevronDown intSize={14} /> : <IconChevronRight intSize={14} />}</span>
@@ -341,6 +343,11 @@ export function ConnectionList({
                 style={strHex ? { color: strHex, background: `color-mix(in srgb, ${strHex} 16%, transparent)` } : undefined}>
                 {countIn(objFolders, strId, arrConnectionIds)}
               </span>
+              <button className="icon-btn icon-btn-sm ml-auto hidden shrink-0 group-hover:inline-flex" aria-label={`New connection in ${objFolder.name}`}
+                title="New connection in this folder" onClick={objEvent => { objEvent.stopPropagation(); onNew(strId); }}
+                onDoubleClick={objEvent => objEvent.stopPropagation()}>
+                <IconPlus intSize={14} />
+              </button>
             </>
           )}
         </div>
@@ -366,7 +373,7 @@ export function ConnectionList({
           <button className="icon-btn icon-btn-sm" onClick={() => createFolder(null)} aria-label="New folder" title="New folder">
             <IconFolderPlus className="text-env-amber" />
           </button>
-          <button className="icon-btn icon-btn-sm" onClick={onNew} aria-label="New connection" title="New connection">
+          <button className="icon-btn icon-btn-sm" onClick={() => onNew()} aria-label="New connection" title="New connection">
             <IconPlus />
           </button>
         </div>

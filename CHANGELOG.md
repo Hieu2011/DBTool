@@ -3,6 +3,17 @@
 Mỗi bản phát hành một mục, bản mới nhất ở trên. Nội dung của mục là phần ghi chú hiện trong app khi có bản mới (Help → Check for updates), nên viết ngắn gọn cho người dùng đọc.
 
 
+## 1.1.19 — 2026-12-10
+
+- Gợi ý câu lệnh mới cho Oracle và PostgreSQL: `addcol` (thêm cột), `crtab` (tạo bảng), `crfn` (tạo function), `crproc` (tạo store trả cursor)
+- Thư mục connection: chuột phải → New connection here…, hoặc bấm nút + ở góc phải dòng thư mục; connection lưu xong nằm luôn trong thư mục đó
+- Cây object: nút reload ở góc phải dòng schema, dòng nhóm và dòng bảng / function khi rê chuột
+- Chạy CREATE / ALTER / DROP trong editor xong thì cây và gợi ý tự cập nhật (tab Manual trên PostgreSQL: sau khi Commit)
+- Kết quả chạy hiện kiểu `200 rows fetched - 0.066s (0.007s fetch), on 2026-12-10 at 09:15:42`; tab Messages cũng có thời gian từng câu
+- PostgreSQL: sửa lỗi không hiện số dòng cạnh tên bảng trên server không hỗ trợ XML
+- Đầu tab bảng hiện số dòng ước lượng cạnh nút Count rows; dòng schema trên cây hiện số bảng thay cho tổng mọi object
+- Giảm RAM: tắt tăng tốc GPU của phần giao diện, bộ phân tích SQL tự nghỉ sau 2 phút không gõ
+
 ## 1.1.18 — 2026-12-07
 
 - Thư mục connection: chuột phải → Color / Icon để đặt màu (8 màu) và icon (9 kiểu) cho thư mục; thư mục con chưa đặt màu thì theo màu thư mục cha

@@ -7,6 +7,9 @@ import { PostgreSQL } from 'dt-sql-parser/dist/parser/postgresql';
 import { GenericSQL } from 'dt-sql-parser/dist/parser/generic';
 import type { AnalyzeRequest, AnalyzeResponse, ScopeTable, SqlAnalysis } from './analysis';
 
+// ANTLR prints every syntax error of the half-typed statement: several long lines per keystroke, read by nobody.
+console.error = () => {};
+
 type Parser = PostgreSQL | GenericSQL;
 type Entity = NonNullable<ReturnType<Parser['getAllEntities']>>[number];
 
